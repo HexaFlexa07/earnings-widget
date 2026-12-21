@@ -8,8 +8,8 @@
  * mit Uhrzeit in deutscher Zeit. Schwarz-weiß, Punktmatrix-Schrift.
  * Gedacht für die mittlere Widget-Größe auf dem Home-Bildschirm.
  *
- * Datenquelle: Yahoo Finance (Kursseite, ohne API-Key; zweiter Versuch über
- * de.finance.yahoo.com), Fallback: StockAnalysis.com für US-Ticker und
+ * Datenquelle: Yahoo Finance (Kursseite, ohne API-Key; zuerst
+ * de.finance.yahoo.com, dann finance.yahoo.com), Fallback: StockAnalysis.com für US-Ticker und
  * einige europäische/kanadische Börsen. Kein Server, kein Schlüssel nötig.
  */
 
