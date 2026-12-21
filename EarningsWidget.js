@@ -252,7 +252,6 @@ function rowCaption(entry) {
   return `${wd} · ${rt.approx ? "CA. " : ""}${rt.time} UHR`;
 }
 
-
 /** Ticker ohne Börsen-Suffix (".DE", ".L" …) gelten als US-Ticker. */
 function isUSTicker(symbol) {
   return !symbol.includes(".");
@@ -285,7 +284,7 @@ function yahooDateISO(obj) {
 
 /**
  * Liest den eingebetteten quoteSummary-Block aus einer Yahoo-Kursseite
- * (https://finance.yahoo.com/quote/XYZ/). Gibt null zurück, wenn die
+ * (https://finance.yahoo.com/quote/XYZ/ bzw. de.finance.yahoo.com). Gibt null zurück, wenn die
  * Seite die Daten nicht enthält (z. B. Consent-Seite, Layout-Änderung).
  */
 function extractYahooEarnings(html, symbol) {
@@ -340,7 +339,8 @@ function parseEnglishDate(text) {
 
 /**
  * Liest Datum und "bestätigt/geschätzt" aus StockAnalysis' SvelteKit-JSON
- * (https://stockanalysis.com/stocks/xyz/__data.json).
+ * (https://stockanalysis.com/stocks/xyz/__data.json bzw.
+ * https://stockanalysis.com/quote/etr/SAP/__data.json).
  */
 function extractStockAnalysisEarnings(json, symbol) {
   let doc = json;
