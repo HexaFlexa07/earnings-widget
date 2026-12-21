@@ -48,10 +48,14 @@ test("rendert medium ohne Fehler", async () => {
 
 for (const family of ["small", "large", "extraLarge", "accessoryRectangular", "accessoryInline", "accessoryCircular"]) {
   test(`${family}: nur Hinweis auf die mittlere Größe, kein Absturz`, async () => {
-    const { widget, error } = await runWidget({ family, routes: online });
+    const requested = [];
+    const files = {};
+    const { widget, error } = await runWidget({ family, routes: (url) => (requested.push(url), online(url)), files });
     assert.equal(error, undefined);
     assert.equal(widget.backgroundColor.hex, "#000000");
     assert.deepEqual(collectText(widget), ["BITTE MITTLERE GRÖSSE WÄHLEN"]);
+    assert.deepEqual(requested, [], "Hinweis braucht keine Netzwerkabrufe");
+    assert.deepEqual(files, {}, "Hinweis schreibt keinen Cache");
     assert.deepEqual(collectDotTexts(widget, w.layoutDotText, CANDIDATES), []);
   });
 }

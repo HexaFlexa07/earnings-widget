@@ -719,26 +719,24 @@ function buildList(widget, entries, state) {
 
 async function main() {
   const now = new Date();
-  const symbols = parseTickers(args.widgetParameter, TICKERS);
-  const cache = readCache();
-  const { entries: raw, cache: newCache } = await loadAll(symbols, scriptableFetch, cache, now.getTime());
-  writeCache(newCache);
-
-  const entries = sortEntries(raw, localISODate(now));
-  const staleEntries = entries.filter((e) => e.stale);
-  const anyError = entries.some((e) => e.error);
-  const oldest = staleEntries.reduce((min, e) => Math.min(min, e.fetchedAt || now.getTime()), now.getTime());
-  const state = {
-    stale: staleEntries.length > 0 || anyError,
-    stamp: staleEntries.length > 0 ? `Stand ${formatStamp(oldest, now)}` : anyError ? "offline" : formatStamp(now.getTime(), now),
-  };
-
   const family = (config.runsInWidget && config.widgetFamily) || "medium";
   const widget = new ListWidget();
   widget.refreshAfterDate = nextRefreshDate(now);
-
   widget.backgroundColor = ink(INK.bg);
+
   if (family === "medium") {
+    const symbols = parseTickers(args.widgetParameter, TICKERS);
+    const { entries: raw, cache: newCache } = await loadAll(symbols, scriptableFetch, readCache(), now.getTime());
+    writeCache(newCache);
+
+    const entries = sortEntries(raw, localISODate(now));
+    const staleEntries = entries.filter((e) => e.stale);
+    const anyError = entries.some((e) => e.error);
+    const oldest = staleEntries.reduce((min, e) => Math.min(min, e.fetchedAt || now.getTime()), now.getTime());
+    const state = {
+      stale: staleEntries.length > 0 || anyError,
+      stamp: staleEntries.length > 0 ? `Stand ${formatStamp(oldest, now)}` : anyError ? "offline" : formatStamp(now.getTime(), now),
+    };
     buildList(widget, entries, state);
   } else {
     addText(widget, "BITTE MITTLERE GRÖSSE WÄHLEN", mono(10), INK.fg).lineLimit = 3;
