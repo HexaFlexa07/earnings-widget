@@ -143,10 +143,11 @@ function runWidget({ family, widgetParameter = null, routes = () => ({ status: 4
     let widget = null;
     const ListWidget = function () { const w = makeWidget(); created.push(w); return w; };
     const created = [];
+    let timers = 0;
     const sandbox = {
       console: { log() {}, warn() {}, error: (e) => { sandbox.__error = e; } },
       Intl, Date, Math, JSON, Promise,
-      Timer: { schedule: (ms, repeats, cb) => { if (typeof ms !== "number" || typeof cb !== "function") throw new TypeError("Timer.schedule"); setTimeout(cb, 0); return {}; } },
+      Timer: { schedule: (ms, repeats, cb) => { if (typeof ms !== "number" || typeof cb !== "function") throw new TypeError("Timer.schedule"); timers++; setTimeout(cb, 0); return {}; } },
       args: { widgetParameter },
       config: { runsInWidget, widgetFamily: family },
       ListWidget, Color, Size, Point, LinearGradient, Rect,
@@ -173,7 +174,7 @@ function runWidget({ family, widgetParameter = null, routes = () => ({ status: 4
       },
       Script: {
         setWidget(w) { widget = w; },
-        complete() { resolve({ widget: widget || created[0], files, error: sandbox.__error }); },
+        complete() { resolve({ widget: widget || created[0], files, error: sandbox.__error, timers }); },
       },
     };
     try {

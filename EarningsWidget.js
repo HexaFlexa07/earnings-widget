@@ -437,16 +437,18 @@ function stockAnalysisDataURL(symbol) {
   return `https://stockanalysis.com/quote/${exchange}/${encodeURIComponent(symbol.slice(0, dot).toUpperCase())}/__data.json`;
 }
 
-/** Lohnt ein zweiter Versuch? (Netzwerkfehler, Rate-Limit, Serverfehler) */
+/** Lohnt ein zweiter Versuch? (Rate-Limit, Serverfehler) */
 function isRetryable(status) {
-  return status === null || status === 429 || (typeof status === "number" && status >= 500);
+  return status === 429 || (typeof status === "number" && status >= 500);
 }
 
 /**
  * Holt den nächsten Termin für einen Ticker: de.finance.yahoo.com (halb so
  * groß wie die .com-Seite, gleiche Daten), dann finance.yahoo.com, dann
  * StockAnalysis (falls die Börse abgedeckt ist). Jede Quelle bekommt bei
- * 429/5xx/Netzwerkfehler einen zweiten Versuch nach `sleep(RETRY_DELAY_MS)`.
+ * 429/5xx einen zweiten Versuch nach `sleep(RETRY_DELAY_MS)`; Netzwerkfehler
+ * und Zeitüberschreitungen gehen ohne Pause zur nächsten Quelle. Nach 429 von
+ * de.finance.yahoo.com wird finance.yahoo.com übersprungen.
  * fetchText(url) → Promise<{status, body}>; sleep(ms) → Promise
  * Wirft, wenn keine Quelle Daten liefert; {notFound: true}, wenn alle 404 melden.
  */
@@ -474,7 +476,7 @@ async function fetchEarnings(symbol, fetchText, sleep) {
   }
 
   let entry = await attempt(yahooQuoteURL(symbol, "de.finance.yahoo.com"), extractYahooEarnings, yahooNotFound);
-  if (!entry && statuses[0] !== 404) entry = await attempt(yahooQuoteURL(symbol), extractYahooEarnings, yahooNotFound);
+  if (!entry && statuses[0] !== 404 && statuses[0] !== 429) entry = await attempt(yahooQuoteURL(symbol), extractYahooEarnings, yahooNotFound);
   const saURL = stockAnalysisDataURL(symbol);
   if (!entry && saURL) entry = await attempt(saURL, extractStockAnalysisEarnings, stockAnalysisNotFound);
   if (entry) return entry;

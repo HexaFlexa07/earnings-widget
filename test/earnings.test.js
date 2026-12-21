@@ -333,7 +333,42 @@ test("fetchEarnings: kein zweiter Versuch bei Consent-Seite oder 404", async () 
   assert.equal(w.isRetryable(200), false);
   assert.equal(w.isRetryable(429), true);
   assert.equal(w.isRetryable(503), true);
-  assert.equal(w.isRetryable(null), true);
+  assert.equal(w.isRetryable(null), false);
+});
+
+test("fetchEarnings: 429 auf de.finance (auch nach dem zweiten Versuch) → finance.yahoo.com übersprungen", async () => {
+  const sleeps = [];
+  const f = fakeFetch([
+    ["https://de.finance.yahoo.com/", RATE_LIMITED],
+    ["https://finance.yahoo.com/", { status: 200, body: yahooPage("MSFT", { earningsDate: [ts(2027, 1, 27, 21, 0)], isEstimate: true }) }],
+    ["https://stockanalysis.com/stocks/msft/__data.json", { status: 200, body: stockAnalysisData({ name: "Microsoft" }) }],
+  ]);
+  const e = await w.fetchEarnings("MSFT", f, async (ms) => sleeps.push(ms));
+  assert.equal(e.source, "stockanalysis");
+  assert.deepEqual(sleeps, [1500]);
+  assert.deepEqual(f.calls, [
+    "https://de.finance.yahoo.com/quote/MSFT/",
+    "https://de.finance.yahoo.com/quote/MSFT/",
+    "https://stockanalysis.com/stocks/msft/__data.json",
+  ]);
+});
+
+test("fetchEarnings: Netzwerkfehler → kein zweiter Versuch, keine Pause, nächste Quelle", async () => {
+  const sleeps = [];
+  const f = fakeFetch([
+    ["https://de.finance.yahoo.com/", new Error("timeout")],
+    ["https://finance.yahoo.com/quote/MSFT/", { status: 200, body: yahooPage("MSFT", { earningsDate: [ts(2027, 1, 27, 21, 0)], isEstimate: true }) }],
+  ]);
+  const e = await w.fetchEarnings("MSFT", f, async (ms) => sleeps.push(ms));
+  assert.equal(e.date, "2027-01-27");
+  assert.deepEqual(sleeps, []);
+  assert.deepEqual(f.calls, ["https://de.finance.yahoo.com/quote/MSFT/", "https://finance.yahoo.com/quote/MSFT/"]);
+
+  const sleepsOffline = [];
+  const offline = fakeFetch([["https://", new Error("offline")]]);
+  await assert.rejects(() => w.fetchEarnings("AAPL", offline, async (ms) => sleepsOffline.push(ms)), /offline/);
+  assert.deepEqual(sleepsOffline, []);
+  assert.equal(offline.calls.length, 3);
 });
 
 test("loadAll: frische Cache-Einträge werden ohne Abruf verwendet", async () => {

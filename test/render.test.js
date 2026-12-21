@@ -111,9 +111,10 @@ test("offline: zeigt letzten Stand aus dem Cache mit Hinweis", async () => {
   await runWidget({ family: "medium", routes: online, files });
   assert.ok(files["/docs/earnings-widget-cache.json"], "Cache wurde nicht geschrieben");
   ageCache(files, 13);
-  const { widget } = await runWidget({ family: "medium", routes: () => new Error("offline"), files });
+  const { widget, timers } = await runWidget({ family: "medium", routes: () => new Error("offline"), files });
   const text = collectText(widget);
   assert.ok(text.some((t) => t.startsWith("OFFLINE · STAND ")), `kein Offline-Hinweis in ${text.join(", ")}`);
+  assert.equal(timers, 0, "offline darf nicht pausieren");
   assert.ok(collectDotTexts(widget, w.layoutDotText, CANDIDATES).includes("MSFT"));
 });
 
