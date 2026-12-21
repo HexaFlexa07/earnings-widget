@@ -98,20 +98,46 @@ test("Widget-Parameter ersetzt die Ticker-Liste", async () => {
   assert.deepEqual(collectDotTexts(widget, w.layoutDotText, CANDIDATES).filter((d) => SYMBOLS.includes(d)), ["NVDA"]);
 });
 
+/** Cache künstlich altern lassen, damit der nächste Lauf neu lädt. */
+function ageCache(files, hours) {
+  const path = "/docs/earnings-widget-cache.json";
+  const cache = JSON.parse(files[path]);
+  for (const e of Object.values(cache.bySymbol)) e.fetchedAt -= hours * 3600 * 1000;
+  files[path] = JSON.stringify(cache);
+}
+
 test("offline: zeigt letzten Stand aus dem Cache mit Hinweis", async () => {
   const files = {};
   await runWidget({ family: "medium", routes: online, files });
   assert.ok(files["/docs/earnings-widget-cache.json"], "Cache wurde nicht geschrieben");
+  ageCache(files, 13);
   const { widget } = await runWidget({ family: "medium", routes: () => new Error("offline"), files });
   const text = collectText(widget);
-  assert.ok(text.some((t) => t.startsWith("Stand ")), `kein Stale-Hinweis in ${text.join(", ")}`);
+  assert.ok(text.some((t) => t.startsWith("OFFLINE · STAND ")), `kein Offline-Hinweis in ${text.join(", ")}`);
   assert.ok(collectDotTexts(widget, w.layoutDotText, CANDIDATES).includes("MSFT"));
+});
+
+test("frischer Cache: kein Netzabruf, normaler Zeitstempel", async () => {
+  const files = {};
+  await runWidget({ family: "medium", routes: online, files });
+  const { widget } = await runWidget({ family: "medium", routes: () => new Error("offline"), files });
+  const text = collectText(widget);
+  assert.ok(text.some((t) => /^\d{2}:\d{2}$/.test(t)), `kein Zeitstempel in ${text.join(", ")}`);
+  assert.ok(!text.some((t) => t.includes("OFFLINE") || t.includes("FEHLT")));
+});
+
+test("ein Ticker scheitert: Hinweis nennt nur diesen, kein 'offline'", async () => {
+  const routes = (url) => (url.includes("/AMZN/") ? new Error("timeout") : online(url));
+  const { widget } = await runWidget({ family: "medium", widgetParameter: "MSFT,GOOGL,AMZN,SPY", routes });
+  const text = collectText(widget);
+  assert.ok(text.includes("AMZN FEHLT"), text.join(", "));
+  assert.ok(!text.some((t) => t.includes("OFFLINE")));
 });
 
 test("offline ohne Cache: kein Absturz", async () => {
   const { widget, error } = await runWidget({ family: "medium", routes: () => new Error("offline") });
   assert.equal(error, undefined);
-  assert.ok(collectText(widget).includes("offline"));
+  assert.ok(collectText(widget).includes("OFFLINE"));
 });
 
 test("in der App (nicht als Widget) wird eine Vorschau gezeigt", async () => {

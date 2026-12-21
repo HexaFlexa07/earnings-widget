@@ -145,7 +145,8 @@ function runWidget({ family, widgetParameter = null, routes = () => ({ status: 4
     const created = [];
     const sandbox = {
       console: { log() {}, warn() {}, error: (e) => { sandbox.__error = e; } },
-      Intl, Date, Math, JSON, Promise, setTimeout,
+      Intl, Date, Math, JSON, Promise,
+      Timer: { schedule: (ms, repeats, cb) => { if (typeof ms !== "number" || typeof cb !== "function") throw new TypeError("Timer.schedule"); setTimeout(cb, 0); return {}; } },
       args: { widgetParameter },
       config: { runsInWidget, widgetFamily: family },
       ListWidget, Color, Size, Point, LinearGradient, Rect,

@@ -159,7 +159,7 @@ function fakeFetch(routes) {
 }
 
 test("fetchEarnings: Yahoo liefert → kein Fallback", async () => {
-  const f = fakeFetch([["https://finance.yahoo.com/quote/AAPL/", { status: 200, body: yahooPage("AAPL", { earningsDate: [ts(2027, 1, 28, 21, 0)], isEstimate: true, longName: "Apple Inc." }) }]]);
+  const f = fakeFetch([["https://de.finance.yahoo.com/quote/AAPL/", { status: 200, body: yahooPage("AAPL", { earningsDate: [ts(2027, 1, 28, 21, 0)], isEstimate: true, longName: "Apple Inc." }) }]]);
   const e = await w.fetchEarnings("AAPL", f);
   assert.equal(e.source, "yahoo");
   assert.equal(f.calls.length, 1);
@@ -168,6 +168,7 @@ test("fetchEarnings: Yahoo liefert → kein Fallback", async () => {
 test("fetchEarnings: Yahoo zeigt Consent-Seite → StockAnalysis", async () => {
   const f = fakeFetch([
     ["https://finance.yahoo.com/", { status: 200, body: CONSENT_PAGE }],
+    ["https://de.finance.yahoo.com/", { status: 200, body: CONSENT_PAGE }],
     ["https://stockanalysis.com/stocks/brk.b/__data.json", { status: 200, body: stockAnalysisData({ name: "Berkshire Hathaway" }) }],
   ]);
   const e = await w.fetchEarnings("BRK-B", f);
@@ -222,22 +223,22 @@ test("fetchEarnings: Netzwerkfehler → wirft (Cache übernimmt)", async () => {
   await assert.rejects(() => w.fetchEarnings("AAPL", f), /offline/);
 });
 
-test("fetchEarnings: Consent-Seite → de.finance.yahoo.com, US-Termin behält die Uhrzeit", async () => {
+test("fetchEarnings: Consent-Seite auf de.finance → finance.yahoo.com, US-Termin behält die Uhrzeit", async () => {
   const f = fakeFetch([
-    ["https://finance.yahoo.com/", { status: 200, body: CONSENT_PAGE }],
-    ["https://de.finance.yahoo.com/quote/JPM/", { status: 200, body: yahooPage("JPM", { earningsDate: [ts(2027, 1, 14, 13, 30)], isEstimate: false, longName: "JPMorgan Chase & Co." }) }],
+    ["https://de.finance.yahoo.com/", { status: 200, body: CONSENT_PAGE }],
+    ["https://finance.yahoo.com/quote/JPM/", { status: 200, body: yahooPage("JPM", { earningsDate: [ts(2027, 1, 14, 13, 30)], isEstimate: false, longName: "JPMorgan Chase & Co." }) }],
   ]);
   const e = await w.fetchEarnings("JPM", f);
   assert.equal(e.source, "yahoo");
   assert.equal(e.releaseTs, ts(2027, 1, 14, 13, 30));
   assert.equal(w.rowCaption(e), "DO · 14:30 UHR");
-  assert.deepEqual(f.calls, ["https://finance.yahoo.com/quote/JPM/", "https://de.finance.yahoo.com/quote/JPM/"]);
+  assert.deepEqual(f.calls, ["https://de.finance.yahoo.com/quote/JPM/", "https://finance.yahoo.com/quote/JPM/"]);
 });
 
-test("fetchEarnings: SAP.DE hinter Consent-Seite → de.finance.yahoo.com mit Uhrzeit", async () => {
+test("fetchEarnings: SAP.DE, ein Yahoo-Host hinter Consent-Seite → anderer Host mit Uhrzeit", async () => {
   const f = fakeFetch([
-    ["https://finance.yahoo.com/", { status: 200, body: CONSENT_PAGE }],
-    ["https://de.finance.yahoo.com/quote/SAP.DE/", { status: 200, body: yahooPage("SAP.DE", { earningsDate: [1801130400], isEstimate: false, longName: "SAP SE" }) }],
+    ["https://de.finance.yahoo.com/", { status: 200, body: CONSENT_PAGE }],
+    ["https://finance.yahoo.com/quote/SAP.DE/", { status: 200, body: yahooPage("SAP.DE", { earningsDate: [1801130400], isEstimate: false, longName: "SAP SE" }) }],
   ]);
   const e = await w.fetchEarnings("SAP.DE", f);
   assert.equal(e.name, "SAP");
@@ -275,10 +276,10 @@ test("stockAnalysisDataURL: US-Ticker und geprüfte Börsen, sonst null", () => 
 test("fetchEarnings: Börse ohne Fallback, alle Quellen gestört → Fehler bzw. notFound", async () => {
   const f = fakeFetch([["https://", { status: 500, body: "" }]]);
   await assert.rejects(() => w.fetchEarnings("7203.T", f));
-  assert.deepEqual(f.calls, ["https://finance.yahoo.com/quote/7203.T/", "https://de.finance.yahoo.com/quote/7203.T/"]);
+  assert.deepEqual(f.calls, ["https://de.finance.yahoo.com/quote/7203.T/", "https://finance.yahoo.com/quote/7203.T/"]);
   const nf = fakeFetch([]);
   assert.equal((await w.fetchEarnings("7203.T", nf)).notFound, true);
-  assert.deepEqual(nf.calls, ["https://finance.yahoo.com/quote/7203.T/"]);
+  assert.deepEqual(nf.calls, ["https://de.finance.yahoo.com/quote/7203.T/"]);
 });
 
 // ── Cache ──────────────────────────────────────────────────────────
@@ -286,13 +287,13 @@ test("fetchEarnings: Börse ohne Fallback, alle Quellen gestört → Fehler bzw.
 test("loadAll: Fehler nutzt letzten guten Stand (stale), sonst Fehler-Eintrag", async () => {
   const cache = { version: 1, bySymbol: { MSFT: { symbol: "MSFT", name: "Microsoft", date: "2027-01-27", estimated: true, fetchedAt: 1000 } } };
   const f = fakeFetch([
-    ["https://finance.yahoo.com/quote/AAPL/", { status: 200, body: yahooPage("AAPL", { earningsDate: [ts(2027, 1, 28, 21, 0)], isEstimate: true, longName: "Apple Inc." }) }],
+    ["https://de.finance.yahoo.com/quote/AAPL/", { status: 200, body: yahooPage("AAPL", { earningsDate: [ts(2027, 1, 28, 21, 0)], isEstimate: true, longName: "Apple Inc." }) }],
     ["https://", new Error("offline")],
   ]);
-  const { entries, cache: next } = await w.loadAll(["AAPL", "MSFT", "NVDA"], f, cache, 5000);
+  const { entries, cache: next } = await w.loadAll(["AAPL", "MSFT", "NVDA"], f, cache, 13 * 3600 * 1000);
   const [aapl, msft, nvda] = entries;
   assert.equal(aapl.stale, false);
-  assert.equal(aapl.fetchedAt, 5000);
+  assert.equal(aapl.fetchedAt, 13 * 3600 * 1000);
   assert.equal(msft.stale, true);
   assert.equal(msft.fetchedAt, 1000);
   assert.equal(msft.date, "2027-01-27");
@@ -300,6 +301,87 @@ test("loadAll: Fehler nutzt letzten guten Stand (stale), sonst Fehler-Eintrag", 
   assert.equal(next.bySymbol.AAPL.date, "2027-01-28");
   assert.equal(next.bySymbol.MSFT.fetchedAt, 1000);
   assert.equal(next.bySymbol.NVDA, undefined);
+});
+
+// Echte Rate-Limit-Antwort von Yahoo (HTTP 429, Text "Too Many Requests").
+const RATE_LIMITED = { status: 429, body: "Too Many Requests" };
+
+test("fetchEarnings: Rate-Limit (429) → ein zweiter Versuch nach Pause", async () => {
+  let n = 0;
+  const page = yahooPage("MSFT", { earningsDate: [ts(2027, 1, 27, 21, 0)], isEstimate: true, longName: "Microsoft Corporation" });
+  const calls = [];
+  const f = async (url) => {
+    calls.push(url);
+    return n++ === 0 ? RATE_LIMITED : { status: 200, body: page };
+  };
+  const sleeps = [];
+  const e = await w.fetchEarnings("MSFT", f, async (ms) => sleeps.push(ms));
+  assert.equal(e.date, "2027-01-27");
+  assert.deepEqual(sleeps, [1500]);
+  assert.deepEqual(calls, ["https://de.finance.yahoo.com/quote/MSFT/", "https://de.finance.yahoo.com/quote/MSFT/"]);
+});
+
+test("fetchEarnings: kein zweiter Versuch bei Consent-Seite oder 404", async () => {
+  const sleeps = [];
+  const f = fakeFetch([
+    ["https://de.finance.yahoo.com/", { status: 200, body: CONSENT_PAGE }],
+    ["https://finance.yahoo.com/quote/MSFT/", { status: 200, body: yahooPage("MSFT", { earningsDate: [ts(2027, 1, 27, 21, 0)], isEstimate: true }) }],
+  ]);
+  await w.fetchEarnings("MSFT", f, async (ms) => sleeps.push(ms));
+  assert.deepEqual(sleeps, []);
+  assert.equal(w.isRetryable(404), false);
+  assert.equal(w.isRetryable(200), false);
+  assert.equal(w.isRetryable(429), true);
+  assert.equal(w.isRetryable(503), true);
+  assert.equal(w.isRetryable(null), true);
+});
+
+test("loadAll: frische Cache-Einträge werden ohne Abruf verwendet", async () => {
+  const now = Date.UTC(2027, 0, 10, 12, 0);
+  const cache = {
+    version: 1,
+    bySymbol: {
+      MSFT: { symbol: "MSFT", name: "Microsoft", date: "2027-01-27", estimated: true, fetchedAt: now - 3600 * 1000 },
+      AMZN: { symbol: "AMZN", name: "Amazon", date: "2027-02-04", estimated: true, fetchedAt: now - 13 * 3600 * 1000 },
+      CCL: { symbol: "CCL", name: "Carnival", date: "2027-01-05", estimated: false, fetchedAt: now - 3600 * 1000 },
+    },
+  };
+  const f = fakeFetch([
+    ["https://de.finance.yahoo.com/quote/AMZN/", { status: 200, body: yahooPage("AMZN", { earningsDate: [ts(2027, 2, 4, 21, 0)], isEstimate: true, longName: "Amazon.com, Inc." }) }],
+    ["https://de.finance.yahoo.com/quote/CCL/", { status: 200, body: yahooPage("CCL", { earningsDate: [ts(2027, 3, 26, 12, 0)], isEstimate: true, longName: "Carnival Corporation" }) }],
+  ]);
+  const { entries } = await w.loadAll(["MSFT", "AMZN", "CCL"], f, cache, now);
+  // MSFT frisch → kein Abruf; AMZN zu alt; CCL-Termin schon vorbei → neu laden.
+  assert.deepEqual(f.calls, ["https://de.finance.yahoo.com/quote/AMZN/", "https://de.finance.yahoo.com/quote/CCL/"]);
+  assert.deepEqual(entries.map((e) => [e.symbol, e.stale, e.fetchedAt]), [
+    ["MSFT", false, now - 3600 * 1000],
+    ["AMZN", false, now],
+    ["CCL", false, now],
+  ]);
+  assert.equal(entries[2].date, "2027-03-26");
+});
+
+// ── Statuszeile ────────────────────────────────────────────────────
+
+test("statusLabel: Zeitstempel, einzelne fehlende Ticker, offline", () => {
+  const now = new Date(2027, 0, 13, 15, 0);
+  const t = now.getTime();
+  const ok = (symbol) => ({ symbol, date: "2027-01-27", stale: false, fetchedAt: t });
+  // Alles geladen, auch ein Ticker ohne Termin (frischer Börsengang) ist kein Fehler.
+  assert.deepEqual(w.statusLabel([ok("MSFT"), { symbol: "ANT", date: null, stale: false, fetchedAt: t }], t, now), { warn: false, text: "15:00" });
+  // Ein Ticker gescheitert (aus Cache) → nur dieser wird genannt.
+  const staleMsft = { symbol: "MSFT", date: "2027-01-27", stale: true, fetchedAt: new Date(2027, 0, 11, 9, 5).getTime() };
+  assert.deepEqual(w.statusLabel([staleMsft, ok("GOOG")], t, now), { warn: true, text: "MSFT FEHLT" });
+  assert.deepEqual(w.statusLabel([staleMsft, { symbol: "APP", error: true }, ok("GOOG")], t, now), { warn: true, text: "MSFT, APP FEHLEN" });
+  const failedMany = ["A", "B", "C"].map((symbol) => ({ symbol, error: true }));
+  assert.deepEqual(w.statusLabel([...failedMany, ok("GOOG")], t, now), { warn: true, text: "3 TICKER FEHLEN" });
+  // Gar nichts frisch geladen.
+  assert.deepEqual(w.statusLabel([staleMsft], t, now), { warn: true, text: "OFFLINE · STAND MO 09:05" });
+  assert.deepEqual(w.statusLabel([{ symbol: "MSFT", error: true }], t, now), { warn: true, text: "OFFLINE" });
+});
+
+test("cleanCompanyName: PBC", () => {
+  assert.equal(w.cleanCompanyName("Anthropic, PBC"), "Anthropic");
 });
 
 test("mapLimit begrenzt die Parallelität und behält die Reihenfolge", async () => {

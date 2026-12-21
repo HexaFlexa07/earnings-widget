@@ -35,7 +35,12 @@ const USER_AGENT =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 " +
   "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const CACHE_FILE = "earnings-widget-cache.json";
-const FETCH_CONCURRENCY = 3;
+const FETCH_CONCURRENCY = 2;
+// Gespeicherte Termine so lange wiederverwenden, statt jedes Mal alle Ticker
+// neu zu laden (Termine ändern sich selten; schont Yahoos Anfrage-Limit).
+const CACHE_MAX_AGE_HOURS = 12;
+// Bei 429/5xx/Netzwerkfehler einmal nach kurzer Pause erneut versuchen.
+const RETRY_DELAY_MS = 1500;
 
 const WEEKDAYS_DE = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -262,7 +267,7 @@ function cleanCompanyName(name) {
   if (typeof name !== "string") return "";
   let n = name.replace(/\s+/g, " ").trim();
   const suffix =
-    /[,\s]+(Inc\.?|Incorporated|Corporation|Corp\.?|Company|Co\.?|Ltd\.?|Limited|plc|PLC|AG|SE|N\.V\.|NV|S\.A\.|SA|Holdings?|Group|Class [A-C])$/;
+    /[,\s]+(Inc\.?|Incorporated|Corporation|Corp\.?|Company|Co\.?|Ltd\.?|Limited|plc|PLC|AG|SE|N\.V\.|NV|S\.A\.|SA|PBC|Holdings?|Group|Class [A-C])$/;
   for (let i = 0; i < 3 && suffix.test(n); i++) n = n.replace(suffix, "").replace(/[\s,&]+$/, "").trim();
   return n || name.trim();
 }
@@ -432,29 +437,44 @@ function stockAnalysisDataURL(symbol) {
   return `https://stockanalysis.com/quote/${exchange}/${encodeURIComponent(symbol.slice(0, dot).toUpperCase())}/__data.json`;
 }
 
+/** Lohnt ein zweiter Versuch? (Netzwerkfehler, Rate-Limit, Serverfehler) */
+function isRetryable(status) {
+  return status === null || status === 429 || (typeof status === "number" && status >= 500);
+}
+
 /**
- * Holt den nächsten Termin für einen Ticker: finance.yahoo.com, dann
- * de.finance.yahoo.com, dann StockAnalysis (falls die Börse abgedeckt ist).
- * fetchText(url) → Promise<{status, body}>
+ * Holt den nächsten Termin für einen Ticker: de.finance.yahoo.com (halb so
+ * groß wie die .com-Seite, gleiche Daten), dann finance.yahoo.com, dann
+ * StockAnalysis (falls die Börse abgedeckt ist). Jede Quelle bekommt bei
+ * 429/5xx/Netzwerkfehler einen zweiten Versuch nach `sleep(RETRY_DELAY_MS)`.
+ * fetchText(url) → Promise<{status, body}>; sleep(ms) → Promise
  * Wirft, wenn keine Quelle Daten liefert; {notFound: true}, wenn alle 404 melden.
  */
-async function fetchEarnings(symbol, fetchText) {
+async function fetchEarnings(symbol, fetchText, sleep) {
   const statuses = [];
   let firstError = null;
-  async function attempt(url, extract, isNotFound) {
+  async function once(url, extract, isNotFound) {
     try {
       const res = await fetchText(url);
-      statuses.push(res.status === 200 && isNotFound && isNotFound(res.body) ? 404 : res.status);
-      return res.status === 200 ? extract(res.body, symbol) : null;
+      const status = res.status === 200 && isNotFound && isNotFound(res.body) ? 404 : res.status;
+      return { status, entry: res.status === 200 ? extract(res.body, symbol) : null };
     } catch (e) {
-      statuses.push(null);
       firstError = firstError || e;
-      return null;
+      return { status: null, entry: null };
     }
   }
+  async function attempt(url, extract, isNotFound) {
+    let r = await once(url, extract, isNotFound);
+    if (!r.entry && isRetryable(r.status) && sleep) {
+      await sleep(RETRY_DELAY_MS);
+      r = await once(url, extract, isNotFound);
+    }
+    statuses.push(r.status);
+    return r.entry;
+  }
 
-  let entry = await attempt(yahooQuoteURL(symbol), extractYahooEarnings, yahooNotFound);
-  if (!entry && statuses[0] !== 404) entry = await attempt(yahooQuoteURL(symbol, "de.finance.yahoo.com"), extractYahooEarnings, yahooNotFound);
+  let entry = await attempt(yahooQuoteURL(symbol, "de.finance.yahoo.com"), extractYahooEarnings, yahooNotFound);
+  if (!entry && statuses[0] !== 404) entry = await attempt(yahooQuoteURL(symbol), extractYahooEarnings, yahooNotFound);
   const saURL = stockAnalysisDataURL(symbol);
   if (!entry && saURL) entry = await attempt(saURL, extractStockAnalysisEarnings, stockAnalysisNotFound);
   if (entry) return entry;
@@ -483,12 +503,14 @@ async function mapLimit(items, limit, fn) {
 
 /**
  * Kombiniert frische Ergebnisse mit dem Cache.
- * results: [{symbol, ok, entry?}] – Fehlschläge werden durch die letzte
- * gute Antwort ersetzt (stale: true). Gibt neue Einträge + neuen Cache zurück.
+ * results: [{symbol, ok, entry?, reused?}] – Fehlschläge werden durch die
+ * letzte gute Antwort ersetzt (stale: true); reused = Cache war frisch genug.
+ * Gibt neue Einträge + neuen Cache zurück.
  */
 function mergeWithCache(results, cache, nowMs) {
   const bySymbol = Object.assign({}, (cache && cache.bySymbol) || {});
   const entries = results.map((r) => {
+    if (r.reused) return Object.assign({}, bySymbol[r.symbol], { stale: false });
     if (r.ok) {
       const entry = Object.assign({}, r.entry, { fetchedAt: nowMs, stale: false });
       bySymbol[r.symbol] = entry;
@@ -501,11 +523,26 @@ function mergeWithCache(results, cache, nowMs) {
   return { entries, cache: { version: 1, bySymbol } };
 }
 
-/** Lädt alle Ticker (parallel, begrenzt) und fällt pro Ticker auf den Cache zurück. */
-async function loadAll(symbols, fetchText, cache, nowMs) {
+/** Darf der gespeicherte Eintrag ohne neuen Abruf verwendet werden? */
+function isCacheFresh(cached, nowMs, maxAgeHours) {
+  const maxAge = (maxAgeHours === undefined ? CACHE_MAX_AGE_HOURS : maxAgeHours) * 3600 * 1000;
+  if (!cached || typeof cached.fetchedAt !== "number" || nowMs - cached.fetchedAt >= maxAge) return false;
+  // Ein inzwischen vergangener Termin braucht den nächsten: neu laden.
+  return !(isISODate(cached.date) && cached.date < localISODate(new Date(nowMs)));
+}
+
+/**
+ * Lädt alle Ticker (parallel, begrenzt), nutzt frische Cache-Einträge ohne
+ * Abruf und fällt pro Ticker auf den Cache zurück, wenn der Abruf scheitert.
+ * opts: {sleep, maxAgeHours}
+ */
+async function loadAll(symbols, fetchText, cache, nowMs, opts) {
+  const o = opts || {};
+  const bySymbol = (cache && cache.bySymbol) || {};
   const results = await mapLimit(symbols, FETCH_CONCURRENCY, async (symbol) => {
+    if (isCacheFresh(bySymbol[symbol], nowMs, o.maxAgeHours)) return { symbol, reused: true };
     try {
-      return { symbol, ok: true, entry: await fetchEarnings(symbol, fetchText) };
+      return { symbol, ok: true, entry: await fetchEarnings(symbol, fetchText, o.sleep) };
     } catch (e) {
       return { symbol, ok: false, error: String((e && e.message) || e) };
     }
@@ -555,6 +592,25 @@ function formatStamp(ms, now) {
   return localISODate(d) === localISODate(now) ? time : `${WEEKDAYS_DE[d.getDay()]} ${time}`;
 }
 
+/**
+ * Kopfzeile rechts: Zeitstempel, wenn alles geladen wurde; "MSFT FEHLT" bzw.
+ * "3 TICKER FEHLEN", wenn einzelne Abrufe scheiterten (Daten ggf. aus dem
+ * Cache); "OFFLINE" nur, wenn gar nichts frisch geladen werden konnte.
+ * Ticker ohne Termin (z. B. frische Börsengänge) sind kein Fehler.
+ */
+function statusLabel(entries, nowMs, now) {
+  const failed = entries.filter((e) => e.stale || e.error);
+  if (failed.length === 0) return { warn: false, text: formatStamp(nowMs, now) };
+  if (failed.length === entries.length) {
+    const cached = failed.filter((e) => typeof e.fetchedAt === "number");
+    if (cached.length === 0) return { warn: true, text: "OFFLINE" };
+    const oldest = Math.min(...cached.map((e) => e.fetchedAt));
+    return { warn: true, text: `OFFLINE · STAND ${formatStamp(oldest, now).toUpperCase()}` };
+  }
+  if (failed.length <= 2) return { warn: true, text: `${failed.map((e) => e.symbol).join(", ")} ${failed.length === 1 ? "FEHLT" : "FEHLEN"}` };
+  return { warn: true, text: `${failed.length} TICKER FEHLEN` };
+}
+
 // ═══════════════════════════════════════════════════════════════════
 //  Scriptable: Netzwerk, Cache, Darstellung
 // ═══════════════════════════════════════════════════════════════════
@@ -569,6 +625,10 @@ async function scriptableFetch(url) {
   req.timeoutInterval = 15;
   const body = await req.loadString();
   return { status: req.response ? req.response.statusCode : null, body };
+}
+
+function scriptableSleep(ms) {
+  return new Promise((resolve) => Timer.schedule(ms, false, resolve));
 }
 
 function cachePath() {
@@ -670,12 +730,12 @@ function addHeader(widget, state, title) {
   row.centerAlignContent();
   addText(row, title, mono(10, true), INK.dim);
   row.addSpacer();
-  if (state.stale) {
+  if (state.warn) {
     addRedDot(row, 5);
     row.addSpacer(4);
-    addText(row, state.stamp, mono(10), INK.dim);
-  } else if (state.stamp) {
-    addText(row, state.stamp, mono(10), INK.faint);
+    addText(row, state.text, mono(10), INK.dim);
+  } else {
+    addText(row, state.text, mono(10), INK.faint);
   }
 }
 
@@ -753,18 +813,11 @@ async function main() {
 
   if (family === "medium") {
     const symbols = parseTickers(args.widgetParameter, TICKERS);
-    const { entries: raw, cache: newCache } = await loadAll(symbols, scriptableFetch, readCache(), now.getTime());
+    const { entries: raw, cache: newCache } = await loadAll(symbols, scriptableFetch, readCache(), now.getTime(), { sleep: scriptableSleep });
     writeCache(newCache);
 
     const entries = sortEntries(raw, localISODate(now));
-    const staleEntries = entries.filter((e) => e.stale);
-    const anyError = entries.some((e) => e.error);
-    const oldest = staleEntries.reduce((min, e) => Math.min(min, e.fetchedAt || now.getTime()), now.getTime());
-    const state = {
-      stale: staleEntries.length > 0 || anyError,
-      stamp: staleEntries.length > 0 ? `Stand ${formatStamp(oldest, now)}` : anyError ? "offline" : formatStamp(now.getTime(), now),
-    };
-    buildList(widget, entries, state);
+    buildList(widget, entries, statusLabel(entries, now.getTime(), now));
   } else {
     addText(widget, "BITTE MITTLERE GRÖSSE WÄHLEN", mono(10), INK.fg).lineLimit = 3;
   }
@@ -804,11 +857,14 @@ if (typeof module !== "undefined" && module.exports) {
     fetchEarnings,
     mapLimit,
     mergeWithCache,
+    isRetryable,
+    isCacheFresh,
     loadAll,
     prepareEntry,
     sortEntries,
     nextRefreshDate,
     formatStamp,
+    statusLabel,
   };
 }
 

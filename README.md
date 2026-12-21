@@ -70,10 +70,14 @@ Das Widget gibt es nur in der **mittleren Größe**: die 3 nächsten Termine mit
 
 ## Datenquelle, Aktualisierung, Offline
 
-- **Datenquelle:** [Yahoo Finance](https://finance.yahoo.com). Das Widget liest den Termin aus der normalen Kursseite. Es braucht **keinen API-Schlüssel, kein Konto und keinen Server**. Von einem deutschen Anschluss aus kam bei Tests keine Cookie-Zustimmungsseite. Liefert finance.yahoo.com trotzdem keine Daten (z. B. wegen einer solchen Seite), versucht das Widget dieselbe Seite auf [de.finance.yahoo.com](https://de.finance.yahoo.com). Klappt auch das nicht, nimmt es ersatzweise [StockAnalysis](https://stockanalysis.com) (nur Datum und bestätigt/geschätzt, ohne Uhrzeit). Das geht für US-Aktien und für Ticker mit den Endungen `.DE`, `.F` (Xetra), `.L` (London), `.PA` (Paris), `.AS` (Amsterdam), `.SW` (Schweiz), `.MI` (Mailand) und `.TO` (Toronto).
+- **Datenquelle:** [Yahoo Finance](https://finance.yahoo.com). Das Widget liest den Termin aus der normalen Kursseite, zuerst auf [de.finance.yahoo.com](https://de.finance.yahoo.com). Diese Seite hat dieselben Daten und ist nur halb so groß. Liefert sie nichts, versucht das Widget finance.yahoo.com. Es braucht **keinen API-Schlüssel, kein Konto und keinen Server**. Von einem deutschen Anschluss aus kam bei Tests keine Cookie-Zustimmungsseite. Klappt keine Yahoo-Seite, nimmt das Widget ersatzweise [StockAnalysis](https://stockanalysis.com), dann nur mit Datum und bestätigt/geschätzt, ohne Uhrzeit. Das geht für US-Aktien und für Ticker mit den Endungen `.DE`, `.F` (Xetra), `.L` (London), `.PA` (Paris), `.AS` (Amsterdam), `.SW` (Schweiz), `.MI` (Mailand) und `.TO` (Toronto).
+- **Schonend abrufen:** Ein Termin wird höchstens alle 12 Stunden neu geladen (`CACHE_MAX_AGE_HOURS`). Ist er inzwischen vorbei, lädt das Widget sofort neu. Höchstens 2 Seiten werden gleichzeitig geladen. Bei „Too Many Requests“ (HTTP 429), Serverfehlern oder Zeitüberschreitung gibt es nach 1,5 Sekunden einen zweiten Versuch.
 - **Uhrzeit:** Sie erscheint nur bei bestätigten Terminen und kommt nur von Yahoo. Sie kann auch die Zeit der Telefonkonferenz sein statt die der Veröffentlichung. Bei Nicht-US-Aktien steht immer „CA.“ vor der Zeit.
 - **Aktualisierung:** Das Widget bittet iOS etwa alle 4 Stunden und kurz nach Mitternacht (für den Countdown) um ein Update. Wann iOS wirklich aktualisiert, entscheidet das System. Ändern kannst du das oben im Skript mit `REFRESH_HOURS`.
-- **Offline / Quelle gestört:** Das Widget speichert den letzten erfolgreichen Stand auf dem iPhone. Klappt der Abruf nicht, zeigt es diesen Stand weiter an, oben rechts mit rotem Punkt und „Stand Mo 14:05“.
+- **Statuszeile oben rechts:**
+  - **Uhrzeit** (z. B. „14:05“): Alles wurde geladen. Ein Ticker ohne Termin, z. B. nach einem frischen Börsengang, zählt nicht als Fehler. Er steht mit „TERMIN OFFEN“ am Ende der Liste.
+  - **Roter Punkt und „MSFT FEHLT“** (oder „3 TICKER FEHLEN“): Einzelne Ticker konnten nicht geladen werden. Für sie zeigt das Widget den zuletzt gespeicherten Stand, falls es einen gibt.
+  - **Roter Punkt und „OFFLINE · STAND MO 14:05“:** Gar nichts konnte frisch geladen werden. Das Widget zeigt den gespeicherten Stand von diesem Zeitpunkt.
 - **Inoffiziell:** Yahoo bietet diese Daten nicht offiziell für Apps an. Ändert Yahoo seine Seite, kann der Abruf ausfallen. Dann greift der Ersatz bzw. der gespeicherte Stand, und das Skript muss angepasst werden.
 
 ## Entwicklung & Tests
@@ -87,7 +91,7 @@ npm test
 
 Dafür braucht es Node.js ab Version 20, aber keine weiteren Pakete.
 
-- `test/earnings.test.js`: Unit-Tests für das Auslesen der Yahoo- und StockAnalysis-Daten, den Fallback, Sommer-/Winterzeit, die deutschen Datumsangaben, den Countdown, die Sortierung, den Offline-Cache sowie die Glyphen-Tabelle und das Punkt-Layout der Punktmatrix-Schrift.
+- `test/earnings.test.js`: Unit-Tests für das Auslesen der Yahoo- und StockAnalysis-Daten, den Fallback, Wiederholung bei Rate-Limit, Wiederverwendung des Caches, die Statuszeile, Sommer-/Winterzeit, die deutschen Datumsangaben, den Countdown, die Sortierung, den Offline-Cache sowie die Glyphen-Tabelle und das Punkt-Layout der Punktmatrix-Schrift.
 - `test/render.test.js`: startet das komplette Skript mit nachgebauten Scriptable-APIs (`test/scriptable-mock.js`). Der Test findet Tippfehler und Laufzeitfehler, liest die gezeichneten Punkte als Text zurück und prüft, was im Widget landet.
 
 **Nicht testbar ohne iPhone:** wie das Widget tatsächlich aussieht (Abstände, Größen, Punktdichte, getönter Modus). Das lässt sich nur auf dem Gerät prüfen.
