@@ -11,15 +11,18 @@ const w = require("../EarningsWidget.js");
 const DAY = 86400;
 const nowS = Math.floor(Date.now() / 1000);
 const isoIn = (days) => w.localISODate(new Date(Date.now() + days * DAY * 1000));
-// Dates relative to "now" so the test does not go stale. Noon New York,
-// so the date does not flip in Berlin or locally.
-const noonNY = (days) => Date.UTC(...isoIn(days).split("-").map((v, i) => (i === 1 ? v - 1 : +v)), 17, 0) / 1000;
+// Dates relative to "now" so the test does not go stale. Estimates are
+// New York calendar days, confirmed dates count in the host (device) time
+// zone, so each sits at noon in its zone and never flips.
+const ymd = (days) => isoIn(days).split("-").map(Number);
+const noonNY = (days) => { const [y, m, d] = ymd(days); return Date.UTC(y, m - 1, d, 17) / 1000; };
+const noonLocal = (days) => { const [y, m, d] = ymd(days); return new Date(y, m - 1, d, 12).getTime() / 1000; };
 const PAGES = {
   AAPL: yahooPage("AAPL", { earningsDate: [noonNY(20)], isEstimate: true, longName: "Apple Inc." }),
-  MSFT: yahooPage("MSFT", { earningsDate: [noonNY(1)], isEstimate: false, longName: "Microsoft Corporation" }),
+  MSFT: yahooPage("MSFT", { earningsDate: [noonLocal(1)], isEstimate: false, longName: "Microsoft Corporation" }),
   NVDA: yahooPage("NVDA", { earningsDate: [noonNY(40)], isEstimate: true, longName: "NVIDIA Corporation" }),
   AMZN: yahooPage("AMZN", { earningsDate: [noonNY(30)], isEstimate: true, longName: "Amazon.com, Inc." }),
-  GOOGL: yahooPage("GOOGL", { earningsDate: [noonNY(5)], isEstimate: false, longName: "Alphabet Inc." }),
+  GOOGL: yahooPage("GOOGL", { earningsDate: [noonLocal(5)], isEstimate: false, longName: "Alphabet Inc." }),
   SPY: yahooPage("SPY", { shortName: "SPDR S&P 500 ETF", quoteType: "ETF" }),
 };
 const SYMBOLS = Object.keys(PAGES);
