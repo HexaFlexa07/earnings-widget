@@ -1,6 +1,6 @@
 "use strict";
-// Minimaler, strenger Nachbau der Scriptable-APIs, die das Widget nutzt.
-// Unbekannte Methoden (Tippfehler) fallen so im Test auf. Optik prüft das nicht.
+// Minimal, strict mock of the Scriptable APIs the widget uses.
+// Unknown methods (typos) therefore show up in tests. It does not check visuals.
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -17,7 +17,7 @@ const FONT_METHODS = [
 
 class Color {
   constructor(hex, alpha) {
-    if (!/^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(hex)) throw new Error(`Ungültige Farbe ${hex}`);
+    if (!/^#?[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/.test(hex)) throw new Error(`Invalid color ${hex}`);
     this.hex = hex;
     this.alpha = alpha;
   }
@@ -37,7 +37,7 @@ class Rect {
   }
 }
 
-/** Zeichenfläche: merkt sich die gezeichneten Punkte, damit Tests den Text zurücklesen können. */
+/** Drawing surface: remembers the drawn dots so tests can read the text back. */
 function makeDrawContext() {
   const ellipses = [];
   let fill = null;
@@ -46,7 +46,7 @@ function makeDrawContext() {
     setFillColor(c) { if (!(c instanceof Color)) throw new TypeError("setFillColor braucht Color"); fill = c; },
     fillEllipse(r) { if (!(r instanceof Rect)) throw new TypeError("fillEllipse braucht Rect"); ellipses.push({ rect: r, color: fill && fill.hex }); },
     getImage() {
-      if (!(this.size instanceof Size)) throw new Error("DrawContext.size fehlt");
+      if (!(this.size instanceof Size)) throw new Error("DrawContext.size missing");
       return { __image: true, size: this.size, ellipses: ellipses.slice() };
     },
   });
@@ -55,12 +55,12 @@ function makeDrawContext() {
 function sealed(obj) {
   return new Proxy(obj, {
     set(target, prop, value) {
-      if (!(prop in target)) throw new Error(`Unbekannte Eigenschaft ${String(prop)} auf ${target.kind}`);
+      if (!(prop in target)) throw new Error(`Unknown property ${String(prop)} on ${target.kind}`);
       target[prop] = value;
       return true;
     },
     get(target, prop) {
-      if (typeof prop === "string" && !(prop in target) && prop !== "then" && prop !== "toJSON") throw new Error(`Unbekannte Eigenschaft ${prop} auf ${target.kind}`);
+      if (typeof prop === "string" && !(prop in target) && prop !== "then" && prop !== "toJSON") throw new Error(`Unknown property ${prop} on ${target.kind}`);
       return target[prop];
     },
   });
@@ -80,9 +80,9 @@ function makeStack(kind = "WidgetStack") {
     kind, children: [], backgroundColor: null, backgroundImage: null, backgroundGradient: null, size: null, cornerRadius: 0,
     borderWidth: 0, borderColor: null, url: null, spacing: 0,
     addText(t) { const x = makeText(t); this.children.push(x); return x; },
-    addDate() { throw new Error("nicht benutzt"); },
+    addDate() { throw new Error("not used"); },
     addImage(img) {
-      if (!img || !img.__image) throw new TypeError("addImage braucht ein Image");
+      if (!img || !img.__image) throw new TypeError("addImage needs an Image");
       const x = sealed({ kind: "WidgetImage", image: img, imageSize: null, tintColor: null, url: null, cornerRadius: 0, imageOpacity: 1, resizable: true, containerRelativeShape: false, applyFittingContentMode() {}, applyFillingContentMode() {}, leftAlignImage() {}, centerAlignImage() {}, rightAlignImage() {} });
       this.children.push(x);
       return x;
@@ -99,7 +99,7 @@ function makeStack(kind = "WidgetStack") {
 
 function makeWidget() {
   const w = makeStack("ListWidget");
-  // ListWidget-spezifisch
+  // ListWidget-specific
   const extra = { refreshAfterDate: null, addAccessoryWidgetBackground: false, presented: null };
   const target = w;
   for (const [k, v] of Object.entries(extra)) Reflect.defineProperty(target, k, { value: v, writable: true, enumerable: true, configurable: true });
@@ -110,8 +110,8 @@ function makeWidget() {
 }
 
 /**
- * Liest gezeichneten Punkttext zurück: vergleicht die Punkte jedes Bildes mit
- * layoutDotText(kandidat). Gibt die gefundenen Texte (in Reihenfolge) zurück.
+ * Reads drawn dot text back: compares the dots of each image with
+ * layoutDotText(candidate). Returns the texts found (in order).
  */
 function collectDotTexts(node, layoutDotText, candidates, out = []) {
   if (!node) return out;
@@ -125,7 +125,7 @@ function collectDotTexts(node, layoutDotText, candidates, out = []) {
   return out;
 }
 
-/** Alle Texte eines Widgets (Tiefensuche). */
+/** All texts of a widget (depth-first). */
 function collectText(node, out = []) {
   if (!node) return out;
   if (node.kind === "WidgetText") out.push(node.text);
@@ -134,8 +134,8 @@ function collectText(node, out = []) {
 }
 
 /**
- * Startet EarningsWidget.js wie Scriptable: mit Widget-Familie, Parameter,
- * gefälschtem Netzwerk (routes: url → {status, body} | Error) und Dateisystem.
+ * Runs EarningsWidget.js like Scriptable: with widget family, parameter,
+ * fake network (routes: url → {status, body} | Error) and file system.
  */
 function runWidget({ family, widgetParameter = null, routes = () => ({ status: 404, body: "" }), files = {}, runsInWidget = true }) {
   const code = fs.readFileSync(path.join(__dirname, "..", "EarningsWidget.js"), "utf8");
@@ -182,7 +182,7 @@ function runWidget({ family, widgetParameter = null, routes = () => ({ status: 4
     } catch (e) {
       reject(e);
     }
-    setTimeout(() => reject(new Error("Script.complete() wurde nicht aufgerufen")), 5000);
+    setTimeout(() => reject(new Error("Script.complete() was not called")), 5000);
   });
 }
 

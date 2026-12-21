@@ -1,10 +1,10 @@
 "use strict";
-// Testdaten im Format der echten Quellen (gekürzt, Werte erfunden bzw. Stand Dez. 2026).
+// Test data in the format of the real sources (shortened, values made up or as of Dec 2026).
 
 /**
- * Yahoo-Kursseite: SvelteKit bettet die quoteSummary-Antwort als
- * <script type="application/json" data-sveltekit-fetched …> ein; "body" ist
- * ein JSON-String im JSON.
+ * Yahoo quote page: SvelteKit embeds the quoteSummary response as
+ * <script type="application/json" data-sveltekit-fetched …>; "body" is
+ * a JSON string inside the JSON.
  */
 function yahooPage(symbol, { earningsDate, isEstimate, longName, shortName, quoteType = "EQUITY" } = {}) {
   const result = { price: { maxAge: 1, longName, shortName, quoteType } };
@@ -33,7 +33,7 @@ function fmtNewYork(raw) {
   return p; // en-CA → YYYY-MM-DD
 }
 
-/** StockAnalysis __data.json (SvelteKit "devalue": Objekte zeigen per Index ins data-Array). */
+/** StockAnalysis __data.json (SvelteKit "devalue": objects point into the data array by index). */
 function stockAnalysisData({ name = "Apple", earningsDate = "Jan 28, 2027", label = "Est. Earnings" } = {}) {
   return JSON.stringify({
     type: "data",

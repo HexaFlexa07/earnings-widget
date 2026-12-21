@@ -1,7 +1,7 @@
 "use strict";
-// Rauchtest der Darstellung mit nachgebauten Scriptable-APIs: findet Tippfehler,
-// falsche API-Aufrufe und Laufzeitfehler und liest Texte und Punktmatrix zurück.
-// Wie es wirklich aussieht, zeigt nur das iPhone.
+// Rendering smoke test with mocked Scriptable APIs: finds typos, wrong API
+// calls and runtime errors, and reads back texts and the dot matrix.
+// What it really looks like only the iPhone shows.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { runWidget, collectText, collectDotTexts } = require("./scriptable-mock.js");
@@ -11,8 +11,8 @@ const w = require("../EarningsWidget.js");
 const DAY = 86400;
 const nowS = Math.floor(Date.now() / 1000);
 const isoIn = (days) => w.localISODate(new Date(Date.now() + days * DAY * 1000));
-// Termine relativ zu "jetzt", damit der Test nicht veraltet. Mittag New York,
-// damit das Datum in Berlin und lokal nicht kippt.
+// Dates relative to "now" so the test does not go stale. Noon New York,
+// so the date does not flip in Berlin or locally.
 const noonNY = (days) => Date.UTC(...isoIn(days).split("-").map((v, i) => (i === 1 ? v - 1 : +v)), 17, 0) / 1000;
 const PAGES = {
   AAPL: yahooPage("AAPL", { earningsDate: [noonNY(20)], isEstimate: true, longName: "Apple Inc." }),
@@ -26,7 +26,7 @@ const SYMBOLS = Object.keys(PAGES);
 const CANDIDATES = [
   ...SYMBOLS,
   ...[1, 5, 20, 25, 30, 40].map((d) => w.dotDate(isoIn(d))),
-  "HEUTE", "MORGEN", "5", "20", "30", "40", "--",
+  "TODAY", "TOMORROW", "5", "20", "30", "40", "--",
 ];
 
 function online(url) {
@@ -35,47 +35,47 @@ function online(url) {
   return { status: 404, body: "" };
 }
 
-test("rendert medium ohne Fehler", async () => {
+test("renders medium without errors", async () => {
   const { widget, error } = await runWidget({ family: "medium", routes: online });
   assert.equal(error, undefined);
-  assert.ok(widget, "kein Widget gesetzt");
+  assert.ok(widget, "no widget set");
   assert.ok(widget.refreshAfterDate instanceof Date);
   assert.equal(widget.backgroundColor.hex, "#000000");
   const dots = collectDotTexts(widget, w.layoutDotText, CANDIDATES);
-  assert.ok(!dots.includes("<?>"), `unlesbarer Punkttext: ${dots.join(", ")}`);
-  assert.ok(dots.includes("MSFT"), `nächster Termin (MSFT) fehlt: ${dots.join(", ")}`);
+  assert.ok(!dots.includes("<?>"), `unreadable dot text: ${dots.join(", ")}`);
+  assert.ok(dots.includes("MSFT"), `next date (MSFT) missing: ${dots.join(", ")}`);
 });
 
 for (const family of ["small", "large", "extraLarge", "accessoryRectangular", "accessoryInline", "accessoryCircular"]) {
-  test(`${family}: nur Hinweis auf die mittlere Größe, kein Absturz`, async () => {
+  test(`${family}: only a hint to use the medium size, no crash`, async () => {
     const requested = [];
     const files = {};
     const { widget, error } = await runWidget({ family, routes: (url) => (requested.push(url), online(url)), files });
     assert.equal(error, undefined);
     assert.equal(widget.backgroundColor.hex, "#000000");
-    assert.deepEqual(collectText(widget), ["BITTE MITTLERE GRÖSSE WÄHLEN"]);
-    assert.deepEqual(requested, [], "Hinweis braucht keine Netzwerkabrufe");
-    assert.deepEqual(files, {}, "Hinweis schreibt keinen Cache");
+    assert.deepEqual(collectText(widget), ["PLEASE CHOOSE MEDIUM SIZE"]);
+    assert.deepEqual(requested, [], "hint needs no network fetches");
+    assert.deepEqual(files, {}, "hint writes no cache");
     assert.deepEqual(collectDotTexts(widget, w.layoutDotText, CANDIDATES), []);
   });
 }
 
-test("medium: genau die drei nächsten Termine, als Punktmatrix", async () => {
+test("medium: exactly the next three dates, as dot matrix", async () => {
   const { widget } = await runWidget({ family: "medium", routes: online });
   const dots = collectDotTexts(widget, w.layoutDotText, CANDIDATES);
   assert.deepEqual(dots, [
-    "MSFT", w.dotDate(isoIn(1)), "MORGEN",
+    "MSFT", w.dotDate(isoIn(1)), "TOMORROW",
     "GOOGL", w.dotDate(isoIn(5)), "5",
     "AAPL", w.dotDate(isoIn(20)), "20",
   ]);
   const text = collectText(widget);
-  assert.ok(text.includes("NÄCHSTE QUARTALSZAHLEN"));
+  assert.ok(text.includes("NEXT EARNINGS"));
   assert.ok(text.includes("MICROSOFT"));
-  assert.ok(text.some((t) => /^(MO|DI|MI|DO|FR|SA|SO) · \d{2}:\d{2} UHR$/.test(t)), `Uhrzeit fehlt: ${text.join(", ")}`);
-  assert.ok(text.some((t) => /· GESCHÄTZT$/.test(t)));
+  assert.ok(text.some((t) => /^(MON|TUE|WED|THU|FRI|SAT|SUN) · ~?\d{1,2}:\d{2} (AM|PM)$/.test(t)), `time missing: ${text.join(", ")}`);
+  assert.ok(text.some((t) => /· ESTIMATED$/.test(t)));
 });
 
-test("medium: roter Punkt nur für heute/morgen", async () => {
+test("medium: red dot only for today/tomorrow", async () => {
   const { widget } = await runWidget({ family: "medium", routes: online });
   const reds = [];
   (function walk(n) {
@@ -85,20 +85,20 @@ test("medium: roter Punkt nur für heute/morgen", async () => {
   assert.equal(reds.length, 1);
 });
 
-test("medium: auch bei vielen Tickern nur die drei nächsten", async () => {
+test("medium: only the next three even with many tickers", async () => {
   const { widget } = await runWidget({ family: "medium", widgetParameter: SYMBOLS.join(","), routes: online });
   const dots = collectDotTexts(widget, w.layoutDotText, CANDIDATES);
   assert.deepEqual(dots.filter((d) => SYMBOLS.includes(d)), ["MSFT", "GOOGL", "AAPL"]);
   const text = collectText(widget);
-  for (const sym of ["AMZN", "NVDA", "SPY"]) assert.ok(!text.includes(sym), `${sym} sollte fehlen`);
+  for (const sym of ["AMZN", "NVDA", "SPY"]) assert.ok(!text.includes(sym), `${sym} should be missing`);
 });
 
-test("Widget-Parameter ersetzt die Ticker-Liste", async () => {
+test("widget parameter replaces the ticker list", async () => {
   const { widget } = await runWidget({ family: "medium", widgetParameter: "nvda", routes: online });
   assert.deepEqual(collectDotTexts(widget, w.layoutDotText, CANDIDATES).filter((d) => SYMBOLS.includes(d)), ["NVDA"]);
 });
 
-/** Cache künstlich altern lassen, damit der nächste Lauf neu lädt. */
+/** Artificially age the cache so the next run reloads. */
 function ageCache(files, hours) {
   const path = "/docs/earnings-widget-cache.json";
   const cache = JSON.parse(files[path]);
@@ -106,42 +106,42 @@ function ageCache(files, hours) {
   files[path] = JSON.stringify(cache);
 }
 
-test("offline: zeigt letzten Stand aus dem Cache mit Hinweis", async () => {
+test("offline: shows last state from the cache with a hint", async () => {
   const files = {};
   await runWidget({ family: "medium", routes: online, files });
-  assert.ok(files["/docs/earnings-widget-cache.json"], "Cache wurde nicht geschrieben");
+  assert.ok(files["/docs/earnings-widget-cache.json"], "cache was not written");
   ageCache(files, 13);
   const { widget, timers } = await runWidget({ family: "medium", routes: () => new Error("offline"), files });
   const text = collectText(widget);
-  assert.ok(text.some((t) => t.startsWith("OFFLINE · STAND ")), `kein Offline-Hinweis in ${text.join(", ")}`);
-  assert.equal(timers, 0, "offline darf nicht pausieren");
+  assert.ok(text.some((t) => t.startsWith("OFFLINE · AS OF ")), `no offline hint in ${text.join(", ")}`);
+  assert.equal(timers, 0, "offline must not pause");
   assert.ok(collectDotTexts(widget, w.layoutDotText, CANDIDATES).includes("MSFT"));
 });
 
-test("frischer Cache: kein Netzabruf, normaler Zeitstempel", async () => {
+test("fresh cache: no network fetch, normal timestamp", async () => {
   const files = {};
   await runWidget({ family: "medium", routes: online, files });
   const { widget } = await runWidget({ family: "medium", routes: () => new Error("offline"), files });
   const text = collectText(widget);
-  assert.ok(text.some((t) => /^\d{2}:\d{2}$/.test(t)), `kein Zeitstempel in ${text.join(", ")}`);
-  assert.ok(!text.some((t) => t.includes("OFFLINE") || t.includes("FEHLT")));
+  assert.ok(text.some((t) => /^\d{1,2}:\d{2} (AM|PM)$/.test(t)), `no timestamp in ${text.join(", ")}`);
+  assert.ok(!text.some((t) => t.includes("OFFLINE") || t.includes("MISSING")));
 });
 
-test("ein Ticker scheitert: Hinweis nennt nur diesen, kein 'offline'", async () => {
+test("one ticker fails: hint names only that one, no 'offline'", async () => {
   const routes = (url) => (url.includes("/AMZN/") ? new Error("timeout") : online(url));
   const { widget } = await runWidget({ family: "medium", widgetParameter: "MSFT,GOOGL,AMZN,SPY", routes });
   const text = collectText(widget);
-  assert.ok(text.includes("AMZN FEHLT"), text.join(", "));
+  assert.ok(text.includes("AMZN MISSING"), text.join(", "));
   assert.ok(!text.some((t) => t.includes("OFFLINE")));
 });
 
-test("offline ohne Cache: kein Absturz", async () => {
+test("offline without cache: no crash", async () => {
   const { widget, error } = await runWidget({ family: "medium", routes: () => new Error("offline") });
   assert.equal(error, undefined);
   assert.ok(collectText(widget).includes("OFFLINE"));
 });
 
-test("in der App (nicht als Widget) wird eine Vorschau gezeigt", async () => {
+test("in the app (not as a widget) a preview is shown", async () => {
   const { widget } = await runWidget({ family: null, runsInWidget: false, routes: online });
   assert.equal(widget.presented, "Medium");
   assert.ok(collectDotTexts(widget, w.layoutDotText, CANDIDATES).includes("MSFT"));
