@@ -1,0 +1,12 @@
+{
+  "name": "earnings-widget",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Scriptable-Widget (iOS): nächste Quartalszahlen-Termine deiner Aktien",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/earnings.test.js test/render.test.js"
+  }
+}
