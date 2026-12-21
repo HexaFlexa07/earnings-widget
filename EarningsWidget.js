@@ -406,6 +406,14 @@ function stockAnalysisNotFound(json) {
   return nodes.some((n) => n && n.type === "error" && n.status === 404);
 }
 
+/**
+ * finance.yahoo.com leitet manche unbekannte Ticker per 302 zur Symbolsuche
+ * weiter; nach der Weiterleitung kommt HTTP 200. Das zählt als 404.
+ */
+function yahooNotFound(html) {
+  return typeof html === "string" && /<link rel="canonical" href="https:\/\/[a-z.]*finance\.yahoo\.com\/lookup\//.test(html);
+}
+
 function yahooQuoteURL(symbol, host = "finance.yahoo.com") {
   return `https://${host}/quote/${encodeURIComponent(symbol)}/`;
 }
@@ -445,8 +453,8 @@ async function fetchEarnings(symbol, fetchText) {
     }
   }
 
-  let entry = await attempt(yahooQuoteURL(symbol), extractYahooEarnings);
-  if (!entry && statuses[0] !== 404) entry = await attempt(yahooQuoteURL(symbol, "de.finance.yahoo.com"), extractYahooEarnings);
+  let entry = await attempt(yahooQuoteURL(symbol), extractYahooEarnings, yahooNotFound);
+  if (!entry && statuses[0] !== 404) entry = await attempt(yahooQuoteURL(symbol, "de.finance.yahoo.com"), extractYahooEarnings, yahooNotFound);
   const saURL = stockAnalysisDataURL(symbol);
   if (!entry && saURL) entry = await attempt(saURL, extractStockAnalysisEarnings, stockAnalysisNotFound);
   if (entry) return entry;

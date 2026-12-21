@@ -196,6 +196,22 @@ test("fetchEarnings: unbekannter Ticker → notFound statt Fehler", async () => 
   assert.equal((await w.fetchEarnings("FOO.DE", f)).notFound, true);
 });
 
+// finance.yahoo.com leitet manche unbekannte Ticker (z. B. APPL) per 302 zur
+// Symbolsuche weiter; nach der Weiterleitung kommt HTTP 200 mit dieser Seite.
+const YAHOO_LOOKUP_PAGE =
+  '<!DOCTYPE html><html><head><title>Symbol Lookup from Yahoo Finance</title>' +
+  '<link rel="canonical" href="https://finance.yahoo.com/lookup/"></head><body>Symbols similar to APPL</body></html>';
+
+test("fetchEarnings: Yahoo leitet unbekannten Ticker zur Symbolsuche → notFound", async () => {
+  const f = fakeFetch([
+    ["https://finance.yahoo.com/", { status: 200, body: YAHOO_LOOKUP_PAGE }],
+    ["https://stockanalysis.com/stocks/", { status: 200, body: SA_UNKNOWN_US }],
+    ["https://stockanalysis.com/quote/", { status: 200, body: SA_UNKNOWN_EXCHANGE }],
+  ]);
+  assert.equal((await w.fetchEarnings("APPL", f)).notFound, true);
+  assert.equal((await w.fetchEarnings("ZZZQX.DE", f)).notFound, true);
+});
+
 test("fetchEarnings: StockAnalysis ohne Termin, aber kein 404-Knoten → Fehler statt notFound", async () => {
   const f = fakeFetch([["https://stockanalysis.com/stocks/", { status: 200, body: JSON.stringify({ type: "data", nodes: [] }) }]]);
   await assert.rejects(() => w.fetchEarnings("XXXXQ", f), /Keine Daten/);
