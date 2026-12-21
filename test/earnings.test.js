@@ -175,9 +175,30 @@ test("fetchEarnings: Yahoo zeigt Consent-Seite → StockAnalysis", async () => {
   assert.equal(e.name, "Berkshire Hathaway");
 });
 
+// Echte Antworten von stockanalysis.com für unbekannte Ticker: HTTP 200 mit
+// SvelteKit-Fehlerknoten (US) bzw. Weiterleitung zur Symbolsuche (Börsen).
+const SA_UNKNOWN_US = JSON.stringify({
+  type: "data",
+  nodes: [
+    { type: "data", data: [{ session: 1 }, null], uses: {}, slash: "always" },
+    { type: "error", error: { message: "not found" }, status: 404 },
+    { type: "error", error: { message: "not found" }, status: 404 },
+  ],
+});
+const SA_UNKNOWN_EXCHANGE = JSON.stringify({ type: "redirect", location: "/symbol-lookup/?q=ZZZQX" });
+
 test("fetchEarnings: unbekannter Ticker → notFound statt Fehler", async () => {
-  assert.equal((await w.fetchEarnings("XXXXQ", fakeFetch([]))).notFound, true);
-  assert.equal((await w.fetchEarnings("FOO.DE", fakeFetch([]))).notFound, true);
+  const f = fakeFetch([
+    ["https://stockanalysis.com/stocks/", { status: 200, body: SA_UNKNOWN_US }],
+    ["https://stockanalysis.com/quote/", { status: 200, body: SA_UNKNOWN_EXCHANGE }],
+  ]);
+  assert.equal((await w.fetchEarnings("XXXXQ", f)).notFound, true);
+  assert.equal((await w.fetchEarnings("FOO.DE", f)).notFound, true);
+});
+
+test("fetchEarnings: StockAnalysis ohne Termin, aber kein 404-Knoten → Fehler statt notFound", async () => {
+  const f = fakeFetch([["https://stockanalysis.com/stocks/", { status: 200, body: JSON.stringify({ type: "data", nodes: [] }) }]]);
+  await assert.rejects(() => w.fetchEarnings("XXXXQ", f), /Keine Daten/);
 });
 
 test("fetchEarnings: Netzwerkfehler → wirft (Cache übernimmt)", async () => {

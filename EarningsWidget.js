@@ -388,6 +388,24 @@ function extractStockAnalysisEarnings(json, symbol) {
   return null;
 }
 
+/**
+ * StockAnalysis antwortet auf unbekannte Ticker mit HTTP 200: US-Seiten mit
+ * einem SvelteKit-Fehlerknoten (status 404), Börsenseiten mit einer
+ * Weiterleitung zur Symbolsuche. Beides zählt als 404.
+ */
+function stockAnalysisNotFound(json) {
+  let doc;
+  try {
+    doc = JSON.parse(json);
+  } catch (e) {
+    return false;
+  }
+  if (!doc || typeof doc !== "object") return false;
+  if (doc.type === "redirect") return /^\/symbol-lookup\b/.test(String(doc.location || ""));
+  const nodes = Array.isArray(doc.nodes) ? doc.nodes : [];
+  return nodes.some((n) => n && n.type === "error" && n.status === 404);
+}
+
 function yahooQuoteURL(symbol, host = "finance.yahoo.com") {
   return `https://${host}/quote/${encodeURIComponent(symbol)}/`;
 }
@@ -415,10 +433,10 @@ function stockAnalysisDataURL(symbol) {
 async function fetchEarnings(symbol, fetchText) {
   const statuses = [];
   let firstError = null;
-  async function attempt(url, extract) {
+  async function attempt(url, extract, isNotFound) {
     try {
       const res = await fetchText(url);
-      statuses.push(res.status);
+      statuses.push(res.status === 200 && isNotFound && isNotFound(res.body) ? 404 : res.status);
       return res.status === 200 ? extract(res.body, symbol) : null;
     } catch (e) {
       statuses.push(null);
@@ -430,7 +448,7 @@ async function fetchEarnings(symbol, fetchText) {
   let entry = await attempt(yahooQuoteURL(symbol), extractYahooEarnings);
   if (!entry && statuses[0] !== 404) entry = await attempt(yahooQuoteURL(symbol, "de.finance.yahoo.com"), extractYahooEarnings);
   const saURL = stockAnalysisDataURL(symbol);
-  if (!entry && saURL) entry = await attempt(saURL, extractStockAnalysisEarnings);
+  if (!entry && saURL) entry = await attempt(saURL, extractStockAnalysisEarnings, stockAnalysisNotFound);
   if (entry) return entry;
 
   if (statuses.every((s) => s === 404)) {
