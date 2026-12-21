@@ -1,97 +1,102 @@
-# earnings-widget
+# Earnings Widget for Scriptable (iOS)
 
-iPhone-Widget für die App [Scriptable](https://scriptable.app): zeigt die **drei nächsten Quartalszahlen-Termine** deiner Aktien, jeweils mit Firma, Datum, Uhrzeit (deutsche Zeit) und Countdown. Gebaut für die **mittlere Widget-Größe**: volle Breite, zwei App-Reihen hoch, passend für die freie Fläche über dem Dock.
+A [Scriptable](https://scriptable.app) script for an iPhone home-screen widget: it shows the **next three earnings dates** of your stocks, each with company, date, time (in your local time zone) and a countdown. Built for the **medium widget size**: full width, two app rows tall, a good fit for the free space above the dock.
 
-Der Look ist schwarz-weiß, mit Punktmatrix-Schrift und einem einzigen roten Punkt als Signal (inspiriert vom Design von Nothing):
+The look is black and white, with a dot-matrix font and a single red dot as a signal (inspired by Nothing's design):
 
 ```
-NÄCHSTE QUARTALSZAHLEN                       14:05
+NEXT EARNINGS                              2:05 PM
 
-MSFT            27 JAN                  ● MORGEN
-MICROSOFT       MI · 22:00 UHR
+MSFT            JAN 27                ● TOMORROW
+MICROSOFT       WED · 4:30 PM
 
-AAPL            28 JAN                         2
-APPLE           DO · GESCHÄTZT              TAGE
+AAPL            JAN 28                         2
+APPLE           THU · ESTIMATED             DAYS
 
-GOOGL           2 FEB                          7
-ALPHABET        DI · CA. 22:00 UHR          TAGE
+GOOGL           FEB 2                          7
+ALPHABET        TUE · ~4:00 PM              DAYS
 ```
 
-(Großbuchstaben in der ersten Zeile jedes Eintrags = Punktmatrix. Darunter steht kleine Monospace-Schrift in Grau. Der Punkt bei „MORGEN“ ist rot.)
+(Times shown for a phone set to New York time. The capital letters in the first line of each entry are dot matrix; below them is small gray monospace text. The dot next to "TOMORROW" is red.)
 
-- **Punktmatrix:** Ticker, Datum und Countdown sind als runde Punkte gezeichnet. Die Schrift steckt als kleine 5×7-Bitmap im Skript, es muss also **keine Schrift installiert** werden. Die Punkte werden in Bildschirmauflösung gezeichnet und sind dadurch scharf.
-- **Sortiert:** Oben steht der nächste Termin. Ticker ohne bekannten Termin rutschen ans Ende.
-- **Countdown:** „HEUTE“ und „MORGEN“ bekommen einen roten Punkt. Termine in den nächsten 7 Tagen sind weiß, spätere grau.
-- **Uhrzeit in deutscher Zeit (Europe/Berlin)**, z. B. „DO · 22:00 UHR“. Die Umrechnung beachtet Sommer- und Winterzeit, auch in den Wochen im März und Oktober/November, in denen die USA und Europa nicht gleichzeitig umstellen. Liefert die Quelle nur „nach Börsenschluss“ (16:00 New York), steht dort „CA. 22:00 UHR“ (in diesen Wochen „CA. 21:00 UHR“).
-- **Bestätigt oder geschätzt:** Bei geschätzten Terminen steht „GESCHÄTZT“ statt einer Uhrzeit.
-- **Lesbar in jedem Modus:** Der schwarze Hintergrund mit weißer Schrift bleibt auch im hellen Modus schwarz. Im getönten oder klaren Home-Bildschirm-Modus bleibt die helle Schrift lesbar.
-- **Antippen** öffnet die Yahoo-Finance-Seite der Aktie.
+- **Dot matrix:** ticker, date and countdown are drawn as round dots. The font is a small 5×7 bitmap inside the script, so **no font needs to be installed**. The dots are drawn at screen resolution and stay sharp.
+- **Sorted:** the next date is at the top. Tickers without a known date move to the end.
+- **Countdown:** "TODAY" and "TOMORROW" get a red dot. Dates within the next 7 days are white, later ones gray. Days are counted in your local time zone.
+- **Time in your local time zone**, whatever your iPhone is set to, in US 12-hour format, e.g. "THU · 4:30 PM". The conversion handles daylight saving time, including the weeks in March and October/November when the US and Europe switch on different dates. If the source only says "after market close" (4:00 PM New York), the time is shown as approximate, e.g. "~4:00 PM" in New York or "~10:00 PM" in Berlin.
+- **Confirmed or estimated:** estimated dates show "ESTIMATED" instead of a time.
+- **Readable in every mode:** the black background with white text stays black in light mode too. On a tinted or clear home screen the light text stays readable.
+- **Tapping** opens the stock's Yahoo Finance page.
 
 ## Installation
 
-1. **Scriptable installieren:** kostenlos im App Store („Scriptable“ von Simon B. Støvring).
-2. **Neues Skript anlegen:** Scriptable öffnen und oben rechts auf **＋** tippen. Oben auf den Titel tippen und das Skript z. B. **Earnings** nennen.
-3. **Code einfügen:** Den kompletten Inhalt von [`EarningsWidget.js`](EarningsWidget.js) kopieren (auf GitHub: Datei öffnen, dann „Copy raw file“) und in das leere Skript einfügen.
-4. **Deine Aktien eintragen:** Ganz oben im Skript steht die Liste:
+1. **Install Scriptable:** free in the App Store ("Scriptable" by Simon B. Støvring).
+2. **Add the script**, either way:
+   - **Copy and paste:** open Scriptable and tap **＋** in the top right. Tap the title at the top and name the script, e.g. **Earnings**. Copy the full contents of [`EarningsWidget.js`](EarningsWidget.js) (on GitHub: open the file, then "Copy raw file") and paste it into the empty script.
+   - **iCloud Drive:** save [`EarningsWidget.js`](EarningsWidget.js) (optionally renamed, e.g. `Earnings.js`) into the **Scriptable** folder in iCloud Drive (Files app → iCloud Drive → Scriptable). It then shows up in Scriptable's script list.
+3. **Enter your stocks:** the list is at the very top of the script:
    ```js
    const TICKERS = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL"];
    ```
-   Ersetze die Beispiele durch deine Ticker (siehe [Ticker-Schreibweise](#ticker-schreibweise)). Dann auf **Fertig** tippen.
-5. **Testlauf:** Das Skript in Scriptable antippen. Es lädt die Daten und zeigt eine Vorschau des Widgets.
-6. **Widget hinzufügen:** Auf dem Home-Bildschirm lange auf eine freie Stelle drücken, dann oben links **Bearbeiten → Widget hinzufügen** wählen. **Scriptable** suchen und die **mittlere Größe** (breit, zwei Reihen hoch) auswählen. Das Widget in die freie Lücke über dem Dock ziehen.
-7. **Widget einrichten:** Lange auf das neue Widget drücken und **Widget bearbeiten** wählen:
-   - **Script:** *Earnings* auswählen.
-   - **When Interacting:** egal. Das Widget öffnet beim Antippen ohnehin die Yahoo-Seite der Aktie.
-   - **Parameter:** optional, siehe unten.
+   Replace the examples with your tickers (see [Ticker notation](#ticker-notation)). Then tap **Done**.
+4. **Test run:** tap the script in Scriptable. It loads the data and shows a preview of the widget.
+5. **Add the widget:** on the home screen, long-press an empty spot, then choose **Edit → Add Widget** in the top left. Search for **Scriptable** and pick the **medium size** (wide, two rows tall). Drag the widget into the free gap above the dock.
+6. **Set up the widget:** long-press the new widget and choose **Edit Widget**:
+   - **Script:** choose *Earnings*.
+   - **When Interacting:** doesn't matter. Tapping the widget opens the stock's Yahoo page anyway.
+   - **Parameter:** optional, see below.
 
-## Aktien ändern
+To update to a newer version, replace the script's contents the same way. Stored data is kept.
 
-Es gibt zwei Wege:
+## Changing stocks
 
-- **Im Code:** die Liste `TICKERS` oben im Skript bearbeiten (siehe Schritt 4).
-- **Ohne Code, über den Widget-Parameter:** Widget lange drücken, **Widget bearbeiten** wählen und bei **Parameter** die Ticker mit Komma getrennt eintragen, z. B. `AAPL, MSFT, SAP.DE`. Ist der Parameter gesetzt, ersetzt er die Liste im Code. Ist er leer, gilt wieder die Liste im Code. So kannst du auch mehrere Widgets mit unterschiedlichen Listen haben.
+There are two ways:
 
-### Ticker-Schreibweise
+- **In the code:** edit the `TICKERS` list at the top of the script (see step 3).
+- **Without code, via the widget parameter:** long-press the widget, choose **Edit Widget** and enter the tickers separated by commas under **Parameter**, e.g. `AAPL, MSFT, SAP.DE`. If the parameter is set, it replaces the list in the code. If it is empty, the list in the code applies again. This also lets you have several widgets with different lists.
 
-Es gilt die Schreibweise von [Yahoo Finance](https://finance.yahoo.com):
+### Ticker notation
 
-| Aktie | Ticker |
+Use the notation of [Yahoo Finance](https://finance.yahoo.com):
+
+| Stock | Ticker |
 |---|---|
-| US-Aktien | `AAPL`, `MSFT`, `NVDA` |
+| US stocks | `AAPL`, `MSFT`, `NVDA` |
 | Berkshire Class B | `BRK-B` |
-| Deutsche Aktien (Xetra) | `SAP.DE`, `SIE.DE`, `ALV.DE` |
+| German stocks (Xetra) | `SAP.DE`, `SIE.DE`, `ALV.DE` |
 | London, Paris, Amsterdam … | `SHEL.L`, `MC.PA`, `ASML.AS` |
 
-Bei einem falschen Ticker zeigt das Widget „Ticker unbekannt“.
+Non-US stocks need the exchange suffix (e.g. `.DE` for Xetra). With a wrong ticker the widget shows "UNKNOWN TICKER".
 
-## Größe
+## Size
 
-Das Widget gibt es nur in der **mittleren Größe**: die 3 nächsten Termine mit Firma, Datum, Uhrzeit und Countdown. Wählst du eine andere Größe (klein, groß, extragroß) oder legst es auf den Sperrbildschirm, zeigt es nur den Hinweis „BITTE MITTLERE GRÖSSE WÄHLEN“. Ein Sperrbildschirm-Widget gibt es bewusst nicht.
+The widget only comes in the **medium size**: the next 3 dates with company, date, time and countdown. If you pick another size (small, large, extra large) or put it on the lock screen, it only shows the hint "PLEASE CHOOSE MEDIUM SIZE". There is deliberately no lock-screen widget.
 
-## Datenquelle, Aktualisierung, Offline
+## Data source, refresh, offline
 
-- **Datenquelle:** [Yahoo Finance](https://finance.yahoo.com). Das Widget liest den Termin aus der normalen Kursseite, zuerst auf [de.finance.yahoo.com](https://de.finance.yahoo.com). Diese Seite hat dieselben Daten und ist nur halb so groß. Liefert sie nichts, versucht das Widget finance.yahoo.com. Es braucht **keinen API-Schlüssel, kein Konto und keinen Server**. Von einem deutschen Anschluss aus kam bei Tests keine Cookie-Zustimmungsseite. Klappt keine Yahoo-Seite, nimmt das Widget ersatzweise [StockAnalysis](https://stockanalysis.com), dann nur mit Datum und bestätigt/geschätzt, ohne Uhrzeit. Das geht für US-Aktien und für Ticker mit den Endungen `.DE`, `.F` (Xetra), `.L` (London), `.PA` (Paris), `.AS` (Amsterdam), `.SW` (Schweiz), `.MI` (Mailand) und `.TO` (Toronto).
-- **Schonend abrufen:** Ein Termin wird höchstens alle 12 Stunden neu geladen (`CACHE_MAX_AGE_HOURS`). Ist er inzwischen vorbei, lädt das Widget sofort neu. Höchstens 2 Seiten werden gleichzeitig geladen. Nur bei „Too Many Requests“ (HTTP 429) oder Serverfehlern gibt es nach 1,5 Sekunden einen zweiten Versuch; nach 429 von Yahoo wird der zweite Yahoo-Host übersprungen. Netzwerkfehler und Zeitüberschreitungen werden nicht wiederholt: Das Widget probiert ohne Pause die nächste Quelle und zeigt sonst den gespeicherten Stand.
-- **Uhrzeit:** Sie erscheint nur bei bestätigten Terminen und kommt nur von Yahoo. Sie kann auch die Zeit der Telefonkonferenz sein statt die der Veröffentlichung. Bei Nicht-US-Aktien steht immer „CA.“ vor der Zeit.
-- **Aktualisierung:** Das Widget bittet iOS etwa alle 4 Stunden und kurz nach Mitternacht (für den Countdown) um ein Update. Wann iOS wirklich aktualisiert, entscheidet das System. Ändern kannst du das oben im Skript mit `REFRESH_HOURS`.
-- **Statuszeile oben rechts:**
-  - **Uhrzeit** (z. B. „14:05“): Alle Termine sind aktuell, jeder höchstens 12 Stunden alt (`CACHE_MAX_AGE_HOURS`). Ein Ticker ohne Termin, z. B. nach einem frischen Börsengang, zählt nicht als Fehler. Er steht mit „TERMIN OFFEN“ am Ende der Liste.
-  - **Roter Punkt und „MSFT FEHLT“** (oder „3 TICKER FEHLEN“): Einzelne Ticker konnten nicht geladen werden. Für sie zeigt das Widget den zuletzt gespeicherten Stand, falls es einen gibt.
-  - **Roter Punkt und „OFFLINE · STAND MO 14:05“:** Gar nichts konnte frisch geladen werden. Das Widget zeigt den gespeicherten Stand von diesem Zeitpunkt.
-- **Inoffiziell:** Yahoo bietet diese Daten nicht offiziell für Apps an. Ändert Yahoo seine Seite, kann der Abruf ausfallen. Dann greift der Ersatz bzw. der gespeicherte Stand, und das Skript muss angepasst werden.
+- **Data source:** [Yahoo Finance](https://finance.yahoo.com). The widget reads the date from the normal quote page, first on [de.finance.yahoo.com](https://de.finance.yahoo.com). That page has the same data and is only half the size. If it returns nothing, the widget tries finance.yahoo.com. It needs **no API key, no account and no server**. No cookie consent page appeared in tests from a German connection. If no Yahoo page works, the widget falls back to [StockAnalysis](https://stockanalysis.com), which only gives the date and confirmed/estimated, without a time. That works for US stocks and for tickers ending in `.DE`, `.F` (Xetra), `.L` (London), `.PA` (Paris), `.AS` (Amsterdam), `.SW` (Switzerland), `.MI` (Milan) and `.TO` (Toronto).
+- **Gentle fetching:** a date is reloaded at most every 12 hours (`CACHE_MAX_AGE_HOURS`). If it has passed in the meantime, the widget reloads right away. At most 2 pages are loaded at once. Only on "Too Many Requests" (HTTP 429) or server errors is there a second attempt after 1.5 seconds; after a 429 from Yahoo, the second Yahoo host is skipped. Network errors and timeouts are not retried: the widget tries the next source without a pause and otherwise shows the stored data.
+- **Time:** it only appears for confirmed dates and only comes from Yahoo. It may be the time of the conference call rather than of the release. For non-US stocks the time is always marked approximate ("~").
+- **Refresh:** the widget asks iOS for an update about every 4 hours and shortly after midnight (for the countdown). When iOS actually refreshes is up to the system. You can change the interval with `REFRESH_HOURS` at the top of the script. To force a redraw, run the script once in Scriptable, or edit the widget (e.g. re-select the script) on the home screen.
+- **Status line in the top right:**
+  - **Time** (e.g. "2:05 PM"): all dates are current, none older than 12 hours (`CACHE_MAX_AGE_HOURS`). A ticker without a date, e.g. after a fresh IPO, does not count as an error. It is shown with "DATE TBD" at the end of the list.
+  - **Red dot and "MSFT MISSING"** (or "3 TICKERS MISSING"): single tickers could not be loaded. For them the widget shows the last stored data, if there is any.
+  - **Red dot and "OFFLINE · AS OF MON 2:05 PM":** nothing could be loaded fresh. The widget shows the data stored at that time.
+- **Unofficial:** Yahoo does not officially offer this data for apps. If Yahoo changes its page, fetching may fail. The fallback or the stored data then takes over, and the script needs to be adjusted.
 
-## Entwicklung & Tests
+## Development & tests
 
-Die Logik (Datenabruf und Auswertung, Zeitzonen, Datumsrechnung, Sortierung, Cache, Punktmatrix-Schrift) steckt in einfachen Funktionen. Sie lässt sich mit Node testen, ohne iPhone und ohne Netzwerk:
+The logic (fetching and parsing, time zones, date math, sorting, cache, dot-matrix font) lives in plain functions. It can be tested with Node, without an iPhone and without network:
 
 ```sh
+git clone https://github.com/HexaFlexa07/scriptable-earnings-widget.git
+cd scriptable-earnings-widget
 npm test
-# oder: node --test test/earnings.test.js test/render.test.js
+# or: node --test test/earnings.test.js test/render.test.js
 ```
 
-Dafür braucht es Node.js ab Version 20, aber keine weiteren Pakete.
+This needs Node.js 20 or newer, but no other packages.
 
-- `test/earnings.test.js`: Unit-Tests für das Auslesen der Yahoo- und StockAnalysis-Daten, den Fallback, Wiederholung bei Rate-Limit, Wiederverwendung des Caches, die Statuszeile, Sommer-/Winterzeit, die deutschen Datumsangaben, den Countdown, die Sortierung, den Offline-Cache sowie die Glyphen-Tabelle und das Punkt-Layout der Punktmatrix-Schrift.
-- `test/render.test.js`: startet das komplette Skript mit nachgebauten Scriptable-APIs (`test/scriptable-mock.js`). Der Test findet Tippfehler und Laufzeitfehler, liest die gezeichneten Punkte als Text zurück und prüft, was im Widget landet.
+- `test/earnings.test.js`: unit tests for parsing the Yahoo and StockAnalysis data, the fallback, retry on rate limit, cache reuse, the status line, daylight saving time in several time zones (Berlin, New York, Los Angeles), the 12-hour times and US dates, the countdown, sorting, the offline cache, and the glyph table and dot layout of the dot-matrix font.
+- `test/render.test.js`: runs the complete script against mocked Scriptable APIs (`test/scriptable-mock.js`). It catches typos and runtime errors, reads the drawn dots back as text and checks what ends up in the widget.
 
-**Nicht testbar ohne iPhone:** wie das Widget tatsächlich aussieht (Abstände, Größen, Punktdichte, getönter Modus). Das lässt sich nur auf dem Gerät prüfen.
+**Not testable without an iPhone:** what the widget actually looks like (spacing, sizes, dot density, tinted mode). That can only be checked on the device.

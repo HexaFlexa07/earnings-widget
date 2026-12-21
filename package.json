@@ -1,8 +1,8 @@
 {
-  "name": "earnings-widget",
+  "name": "scriptable-earnings-widget",
   "version": "1.0.0",
   "private": true,
-  "description": "Scriptable-Widget (iOS): nächste Quartalszahlen-Termine deiner Aktien",
+  "description": "Scriptable script for an iOS home-screen widget: the next earnings dates of your stocks",
   "engines": {
     "node": ">=20"
   },

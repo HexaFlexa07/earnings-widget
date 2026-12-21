@@ -3,32 +3,32 @@
 // icon-color: deep-gray; icon-glyph: calendar-alt;
 
 /*
- * Earnings-Widget für Scriptable (iOS)
- * Zeigt die drei nächsten Quartalszahlen-Termine einer festen Aktienliste,
- * mit Uhrzeit in deutscher Zeit. Schwarz-weiß, Punktmatrix-Schrift.
- * Gedacht für die mittlere Widget-Größe auf dem Home-Bildschirm.
+ * Earnings widget for Scriptable (iOS)
+ * Shows the next three earnings dates of a fixed list of stocks,
+ * with the time in the device's local time zone. Black and white, dot-matrix font.
+ * Made for the medium widget size on the home screen.
  *
- * Datenquelle: Yahoo Finance (Kursseite, ohne API-Key; zuerst
- * de.finance.yahoo.com, dann finance.yahoo.com), Fallback: StockAnalysis.com für US-Ticker und
- * einige europäische/kanadische Börsen. Kein Server, kein Schlüssel nötig.
+ * Data source: Yahoo Finance (quote page, no API key; first
+ * de.finance.yahoo.com, then finance.yahoo.com), fallback: StockAnalysis.com for US tickers and
+ * some European/Canadian exchanges. No server, no key needed.
  */
 
 // ═══════════════════════════════════════════════════════════════════
-//  DEINE AKTIEN – hier die Ticker eintragen (Yahoo-Schreibweise)
-//  Beispiele: "AAPL", "MSFT", "SAP.DE" (Xetra), "BRK-B"
-//  Alternativ im Widget als Parameter eintragen: AAPL, MSFT, NVDA
+//  YOUR STOCKS – enter the tickers here (Yahoo notation)
+//  Examples: "AAPL", "MSFT", "SAP.DE" (Xetra), "BRK-B"
+//  Alternatively enter them as the widget parameter: AAPL, MSFT, NVDA
 // ═══════════════════════════════════════════════════════════════════
 const TICKERS = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL"];
 
-// Wie oft das Widget neue Daten holen soll (Stunden). iOS entscheidet
-// letztlich selbst, wann es aktualisiert – das ist nur der Wunsch.
+// How often the widget should fetch new data (hours). iOS ultimately
+// decides on its own when to refresh – this is only a request.
 const REFRESH_HOURS = 4;
 
-// Countdowns innerhalb so vieler Tage sind weiß, spätere grau.
+// Countdowns within this many days are white, later ones gray.
 const HIGHLIGHT_DAYS = 7;
 
 // ───────────────────────────────────────────────────────────────────
-//  Ab hier muss nichts mehr angepasst werden.
+//  Nothing below this line needs to be changed.
 // ───────────────────────────────────────────────────────────────────
 
 const USER_AGENT =
@@ -36,20 +36,20 @@ const USER_AGENT =
   "(KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const CACHE_FILE = "earnings-widget-cache.json";
 const FETCH_CONCURRENCY = 2;
-// Gespeicherte Termine so lange wiederverwenden, statt jedes Mal alle Ticker
-// neu zu laden (Termine ändern sich selten; schont Yahoos Anfrage-Limit).
+// Reuse stored dates for this long instead of reloading every ticker each
+// time (dates rarely change; spares Yahoo's rate limit).
 const CACHE_MAX_AGE_HOURS = 12;
-// Bei 429/5xx einmal nach kurzer Pause erneut versuchen (Netzwerkfehler nicht).
+// On 429/5xx retry once after a short pause (not on network errors).
 const RETRY_DELAY_MS = 1500;
 
-const WEEKDAYS_DE = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // ═══════════════════════════════════════════════════════════════════
-//  Reine Funktionen (ohne Scriptable-APIs, mit Node testbar)
+//  Pure functions (no Scriptable APIs, testable with Node)
 // ═══════════════════════════════════════════════════════════════════
 
-/** Ticker aus Widget-Parameter ("aapl, msft") oder Standardliste. */
+/** Tickers from the widget parameter ("aapl, msft") or the default list. */
 function parseTickers(param, defaults) {
   const source = typeof param === "string" && param.trim() !== "" ? param.split(/[,;\s]+/) : defaults || [];
   const seen = new Set();
@@ -68,7 +68,7 @@ function pad2(n) {
   return String(n).padStart(2, "0");
 }
 
-/** Lokales Kalenderdatum als "YYYY-MM-DD". */
+/** Local calendar date as "YYYY-MM-DD". */
 function localISODate(date) {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
 }
@@ -82,12 +82,12 @@ function isoToUTC(iso) {
   return Date.UTC(y, m - 1, d);
 }
 
-/** Ganze Kalendertage von `fromISO` bis `toISO` (negativ = Vergangenheit). */
+/** Whole calendar days from `fromISO` to `toISO` (negative = past). */
 function daysBetween(fromISO, toISO) {
   return Math.round((isoToUTC(toISO) - isoToUTC(fromISO)) / 86400000);
 }
 
-/** Dringlichkeit für die Farbgebung. */
+/** Urgency for coloring. */
 function urgency(days, highlightDays) {
   const limit = highlightDays === undefined ? HIGHLIGHT_DAYS : highlightDays;
   if (days === null || days === undefined || days < 0) return "unknown";
@@ -96,7 +96,22 @@ function urgency(days, highlightDays) {
   return "later";
 }
 
-/** Datum und Uhrzeit eines Unix-Zeitstempels in einer Zeitzone (inkl. Sommerzeit). */
+/** The iPhone's current time zone (IANA name, e.g. "America/New_York"). */
+function deviceTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch (e) {
+    return "UTC";
+  }
+}
+
+/** 14, 30 → "2:30 PM" (US 12-hour clock). */
+function formatTime12(hour, minute) {
+  const h = hour % 12 === 0 ? 12 : hour % 12;
+  return `${h}:${pad2(minute)} ${hour < 12 ? "AM" : "PM"}`;
+}
+
+/** Date and time of a Unix timestamp in a time zone (including DST). */
 function zonedParts(unixSeconds, timeZone) {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -119,24 +134,24 @@ function zonedParts(unixSeconds, timeZone) {
 }
 
 /**
- * Veröffentlichungszeit in deutscher Zeit (Europe/Berlin).
- * Nur bei bestätigten Terminen mit Zeitstempel; sonst null.
- * approx = true, wenn Yahoo vermutlich nur "nach Börsenschluss" meint
- * (Platzhalter 16:00 New York) oder es kein US-Ticker ist.
+ * Release time in the given time zone (default: the device's), US 12-hour format.
+ * Only for confirmed dates with a timestamp; otherwise null.
+ * approx = true when Yahoo probably only means "after market close"
+ * (placeholder 16:00 New York) or it is not a US ticker.
  */
-function releaseTime(entry) {
+function releaseTime(entry, timeZone) {
   if (!entry || entry.estimated !== false || typeof entry.releaseTs !== "number") return null;
-  const de = zonedParts(entry.releaseTs, "Europe/Berlin");
+  const local = zonedParts(entry.releaseTs, timeZone || deviceTimeZone());
   let approx = !isUSTicker(entry.symbol);
   if (!approx) {
     const ny = zonedParts(entry.releaseTs, "America/New_York");
     approx = ny.hour === 16 && ny.minute === 0;
   }
-  return { time: de.time, approx };
+  return { time: formatTime12(local.hour, local.minute), approx };
 }
 
-// ── Punktmatrix-Schrift (eigene 5×7-Bitmap, keine Schriftdatei nötig) ──
-// Jede Zeile eines Zeichens: "#" = Punkt, "." = leer. Breite je Zeichen frei.
+// ── Dot-matrix font (own 5×7 bitmap, no font file needed) ──
+// Each row of a glyph: "#" = dot, "." = empty. Width is free per glyph.
 const DOT_ROWS = 7;
 const DOT_GLYPHS = {
   "0": [".###.", "#...#", "#..##", "#.#.#", "##..#", "#...#", ".###."],
@@ -189,7 +204,7 @@ const DOT_GLYPHS = {
   " ": ["...", "...", "...", "...", "...", "...", "..."],
 };
 
-/** Großschreibung, ß → SS, unbekannte Zeichen → "?". */
+/** Upper case, ß → SS, unknown characters → "?". */
 function normalizeDotText(text) {
   return Array.from(String(text == null ? "" : text).replace(/ß/g, "SS").toUpperCase())
     .map((ch) => (DOT_GLYPHS[ch] ? ch : "?"))
@@ -197,8 +212,8 @@ function normalizeDotText(text) {
 }
 
 /**
- * Text → Punktraster. Liefert Breite in Spalten (1 Leerspalte zwischen
- * Zeichen), Höhe (7) und die Liste der gesetzten Punkte [x, y].
+ * Text → dot grid. Returns the width in columns (1 empty column between
+ * glyphs), the height (7) and the list of set dots [x, y].
  */
 function layoutDotText(text) {
   const chars = Array.from(normalizeDotText(text));
@@ -215,54 +230,56 @@ function layoutDotText(text) {
   return { cols: x, rows: DOT_ROWS, dots };
 }
 
-/** Größe des Punktbilds in Punkten (pt) bei gegebenem Punktabstand. */
+/** Size of the dot image in points (pt) at the given dot pitch. */
 function dotTextSize(text, pitch) {
   const { cols, rows } = layoutDotText(text);
   return { width: cols * pitch, height: rows * pitch };
 }
 
-/** Punktabstand, damit `text` höchstens `maxWidth` pt breit wird. */
+/** Dot pitch so that `text` is at most `maxWidth` pt wide. */
 function fitPitch(text, maxWidth, pitch) {
   const { cols } = layoutDotText(text);
   if (cols === 0) return pitch;
   return Math.min(pitch, Math.floor((maxWidth / cols) * 100) / 100);
 }
 
-const MONTHS_DOT = ["JAN", "FEB", "MÄR", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"];
+const MONTHS_DOT = MONTHS_EN.map((m) => m.toUpperCase());
 
-/** "2027-01-28" → "28 JAN" (für die Punktmatrix). */
+/** "2027-01-28" → "JAN 28" (for the dot matrix, US order). */
 function dotDate(iso) {
   if (!isISODate(iso)) return "--";
   const d = new Date(isoToUTC(iso));
-  return `${d.getUTCDate()} ${MONTHS_DOT[d.getUTCMonth()]}`;
+  return `${MONTHS_DOT[d.getUTCMonth()]} ${d.getUTCDate()}`;
 }
 
-/** Countdown für die Punktmatrix: groß (Punkte) + klein (Beschriftung). */
+/** Countdown for the dot matrix: big (dots) + small (label). */
 function countdownParts(days) {
-  if (days === null || days === undefined || days < 0) return { big: "--", small: "OFFEN" };
-  if (days === 0) return { big: "HEUTE", small: "" };
-  if (days === 1) return { big: "MORGEN", small: "" };
-  return { big: String(days), small: "TAGE" };
+  if (days === null || days === undefined || days < 0) return { big: "--", small: "TBD" };
+  if (days === 0) return { big: "TODAY", small: "" };
+  if (days === 1) return { big: "TOMORROW", small: "" };
+  return { big: String(days), small: "DAYS" };
 }
 
-/** Kleine Zeile unter dem Datum: "DO · 22:00 UHR", "DO · GESCHÄTZT" … */
-function rowCaption(entry) {
-  if (entry.notFound) return "TICKER UNBEKANNT";
-  if (entry.error) return "KEINE DATEN";
-  if (!entry.date) return "TERMIN OFFEN";
-  const wd = WEEKDAYS_DE[new Date(isoToUTC(entry.date)).getUTCDay()].toUpperCase();
-  if (entry.estimated) return `${wd} · GESCHÄTZT`;
-  const rt = releaseTime(entry);
-  if (!rt) return `${wd} · ZEIT OFFEN`;
-  return `${wd} · ${rt.approx ? "CA. " : ""}${rt.time} UHR`;
+/** Small line below the date: "THU · 4:30 PM", "THU · ~4:00 PM", "THU · ESTIMATED" … */
+function rowCaption(entry, timeZone) {
+  if (entry.notFound) return "UNKNOWN TICKER";
+  if (entry.error) return "NO DATA";
+  if (!entry.date) return "DATE TBD";
+  const rt = releaseTime(entry, timeZone);
+  // With a confirmed time, the weekday is the one in the local time zone.
+  const iso = rt ? zonedParts(entry.releaseTs, timeZone || deviceTimeZone()).iso : entry.date;
+  const wd = WEEKDAYS_EN[new Date(isoToUTC(iso)).getUTCDay()].toUpperCase();
+  if (entry.estimated) return `${wd} · ESTIMATED`;
+  if (!rt) return `${wd} · TIME TBD`;
+  return `${wd} · ${rt.approx ? "~" : ""}${rt.time}`;
 }
 
-/** Ticker ohne Börsen-Suffix (".DE", ".L" …) gelten als US-Ticker. */
+/** Tickers without an exchange suffix (".DE", ".L" …) count as US tickers. */
 function isUSTicker(symbol) {
   return !symbol.includes(".");
 }
 
-/** "Apple Inc." → "Apple", überflüssige Leerzeichen weg. */
+/** "Apple Inc." → "Apple", extra whitespace removed. */
 function cleanCompanyName(name) {
   if (typeof name !== "string") return "";
   let n = name.replace(/\s+/g, " ").trim();
@@ -276,23 +293,23 @@ function unescapeHtmlAttr(s) {
   return s.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 }
 
-/** Kalendertag eines Yahoo-Datumsobjekts ({raw, fmt}). */
+/** Calendar day of a Yahoo date object ({raw, fmt}). */
 function yahooDateISO(obj) {
   if (!obj) return null;
   if (isISODate(obj.fmt)) return obj.fmt;
   if (typeof obj.raw === "number") {
-    // Ohne fmt: Tag in New York (UTC-5 reicht für die Datumsgrenze).
+    // Without fmt: day in New York (UTC-5 is enough for the date boundary).
     return new Date(obj.raw * 1000 - 5 * 3600 * 1000).toISOString().slice(0, 10);
   }
   return null;
 }
 
 /**
- * Liest den eingebetteten quoteSummary-Block aus einer Yahoo-Kursseite
- * (https://finance.yahoo.com/quote/XYZ/ bzw. de.finance.yahoo.com). Gibt null zurück, wenn die
- * Seite die Daten nicht enthält (z. B. Consent-Seite, Layout-Änderung).
+ * Reads the embedded quoteSummary block from a Yahoo quote page
+ * (https://finance.yahoo.com/quote/XYZ/ or de.finance.yahoo.com). Returns null when the
+ * page does not contain the data (e.g. consent page, layout change).
  */
-function extractYahooEarnings(html, symbol) {
+function extractYahooEarnings(html, symbol, timeZone) {
   if (typeof html !== "string") return null;
   const re = /<script type="application\/json" data-sveltekit-fetched data-url="([^"]*)"[^>]*>([\s\S]*?)<\/script>/g;
   let m;
@@ -317,13 +334,13 @@ function extractYahooEarnings(html, symbol) {
       .sort((a, b) => (a.iso < b.iso ? -1 : a.iso > b.iso ? 1 : 0));
     const estimated = earnings && typeof earnings.isEarningsDateEstimate === "boolean" ? earnings.isEarningsDateEstimate : null;
     const first = dates[0] || null;
-    // Uhrzeit nur bei bestätigten Terminen; Schätzungen tragen Platzhalterzeiten.
+    // Time only for confirmed dates; estimates carry placeholder times.
     const confirmedTs = first && estimated === false && typeof first.raw === "number" ? first.raw : null;
     return {
       symbol,
       name,
-      // Bei bestätigter Uhrzeit zählt der Kalendertag in deutscher Zeit.
-      date: first ? (confirmedTs !== null ? zonedParts(confirmedTs, "Europe/Berlin").iso : first.iso) : null,
+      // With a confirmed time, the calendar day in the local time zone counts.
+      date: first ? (confirmedTs !== null ? zonedParts(confirmedTs, timeZone || deviceTimeZone()).iso : first.iso) : null,
       estimated: first ? estimated : null,
       releaseTs: confirmedTs,
       source: "yahoo",
@@ -343,8 +360,8 @@ function parseEnglishDate(text) {
 }
 
 /**
- * Liest Datum und "bestätigt/geschätzt" aus StockAnalysis' SvelteKit-JSON
- * (https://stockanalysis.com/stocks/xyz/__data.json bzw.
+ * Reads the date and "confirmed/estimated" from StockAnalysis' SvelteKit JSON
+ * (https://stockanalysis.com/stocks/xyz/__data.json or
  * https://stockanalysis.com/quote/etr/SAP/__data.json).
  */
 function extractStockAnalysisEarnings(json, symbol) {
@@ -358,7 +375,7 @@ function extractStockAnalysisEarnings(json, symbol) {
   }
   const nodes = doc && Array.isArray(doc.nodes) ? doc.nodes : [];
   const isObj = (o) => o && typeof o === "object" && !Array.isArray(o);
-  // Firmenname steht in einem anderen Knoten als das Datum.
+  // The company name is in a different node than the date.
   let name = "";
   for (const node of nodes) {
     const data = node && Array.isArray(node.data) ? node.data : null;
@@ -394,9 +411,9 @@ function extractStockAnalysisEarnings(json, symbol) {
 }
 
 /**
- * StockAnalysis antwortet auf unbekannte Ticker mit HTTP 200: US-Seiten mit
- * einem SvelteKit-Fehlerknoten (status 404), Börsenseiten mit einer
- * Weiterleitung zur Symbolsuche. Beides zählt als 404.
+ * StockAnalysis answers unknown tickers with HTTP 200: US pages with a
+ * SvelteKit error node (status 404), exchange pages with a redirect to the
+ * symbol lookup. Both count as 404.
  */
 function stockAnalysisNotFound(json) {
   let doc;
@@ -412,8 +429,8 @@ function stockAnalysisNotFound(json) {
 }
 
 /**
- * finance.yahoo.com leitet manche unbekannte Ticker per 302 zur Symbolsuche
- * weiter; nach der Weiterleitung kommt HTTP 200. Das zählt als 404.
+ * finance.yahoo.com redirects some unknown tickers via 302 to the symbol
+ * lookup; after the redirect comes HTTP 200. That counts as 404.
  */
 function yahooNotFound(html) {
   return typeof html === "string" && /<link rel="canonical" href="https:\/\/[a-z.]*finance\.yahoo\.com\/lookup\//.test(html);
@@ -423,10 +440,10 @@ function yahooQuoteURL(symbol, host = "finance.yahoo.com") {
   return `https://${host}/quote/${encodeURIComponent(symbol)}/`;
 }
 
-// Yahoo-Suffix → Börsenkürzel bei StockAnalysis (nur geprüfte Börsen).
+// Yahoo suffix → StockAnalysis exchange code (verified exchanges only).
 const STOCKANALYSIS_EXCHANGES = { DE: "etr", F: "etr", L: "lon", PA: "epa", AS: "ams", SW: "swx", MI: "bit", TO: "tsx" };
 
-/** StockAnalysis-Datenadresse oder null, wenn die Börse nicht abgedeckt ist. */
+/** StockAnalysis data URL, or null when the exchange is not covered. */
 function stockAnalysisDataURL(symbol) {
   if (isUSTicker(symbol)) {
     return `https://stockanalysis.com/stocks/${encodeURIComponent(symbol.toLowerCase().replace(/-/g, "."))}/__data.json`;
@@ -437,20 +454,20 @@ function stockAnalysisDataURL(symbol) {
   return `https://stockanalysis.com/quote/${exchange}/${encodeURIComponent(symbol.slice(0, dot).toUpperCase())}/__data.json`;
 }
 
-/** Lohnt ein zweiter Versuch? (Rate-Limit, Serverfehler) */
+/** Is a second attempt worth it? (rate limit, server error) */
 function isRetryable(status) {
   return status === 429 || (typeof status === "number" && status >= 500);
 }
 
 /**
- * Holt den nächsten Termin für einen Ticker: de.finance.yahoo.com (halb so
- * groß wie die .com-Seite, gleiche Daten), dann finance.yahoo.com, dann
- * StockAnalysis (falls die Börse abgedeckt ist). Jede Quelle bekommt bei
- * 429/5xx einen zweiten Versuch nach `sleep(RETRY_DELAY_MS)`; Netzwerkfehler
- * und Zeitüberschreitungen gehen ohne Pause zur nächsten Quelle. Nach 429 von
- * de.finance.yahoo.com wird finance.yahoo.com übersprungen.
+ * Fetches the next date for a ticker: de.finance.yahoo.com (half the size
+ * of the .com page, same data), then finance.yahoo.com, then
+ * StockAnalysis (if the exchange is covered). Each source gets a second
+ * attempt after `sleep(RETRY_DELAY_MS)` on 429/5xx; network errors and
+ * timeouts move on to the next source without a pause. After a 429 from
+ * de.finance.yahoo.com, finance.yahoo.com is skipped.
  * fetchText(url) → Promise<{status, body}>; sleep(ms) → Promise
- * Wirft, wenn keine Quelle Daten liefert; {notFound: true}, wenn alle 404 melden.
+ * Throws when no source returns data; {notFound: true} when all report 404.
  */
 async function fetchEarnings(symbol, fetchText, sleep) {
   const statuses = [];
@@ -486,10 +503,10 @@ async function fetchEarnings(symbol, fetchText, sleep) {
   if (statuses.every((s) => s === 404)) {
     return { symbol, name: "", date: null, estimated: null, notFound: true, source: null };
   }
-  throw firstError || new Error(`Keine Daten für ${symbol} (HTTP ${statuses.join("/")})`);
+  throw firstError || new Error(`No data for ${symbol} (HTTP ${statuses.join("/")})`);
 }
 
-/** Wie Promise.all über items, aber höchstens `limit` gleichzeitig. */
+/** Like Promise.all over items, but at most `limit` at a time. */
 async function mapLimit(items, limit, fn) {
   const results = new Array(items.length);
   let next = 0;
@@ -506,10 +523,10 @@ async function mapLimit(items, limit, fn) {
 }
 
 /**
- * Kombiniert frische Ergebnisse mit dem Cache.
- * results: [{symbol, ok, entry?, reused?}] – Fehlschläge werden durch die
- * letzte gute Antwort ersetzt (stale: true); reused = Cache war frisch genug.
- * Gibt neue Einträge + neuen Cache zurück.
+ * Combines fresh results with the cache.
+ * results: [{symbol, ok, entry?, reused?}] – failures are replaced by the
+ * last good answer (stale: true); reused = the cache was fresh enough.
+ * Returns the new entries + the new cache.
  */
 function mergeWithCache(results, cache, nowMs) {
   const bySymbol = Object.assign({}, (cache && cache.bySymbol) || {});
@@ -527,17 +544,17 @@ function mergeWithCache(results, cache, nowMs) {
   return { entries, cache: { version: 1, bySymbol } };
 }
 
-/** Darf der gespeicherte Eintrag ohne neuen Abruf verwendet werden? */
+/** May the stored entry be used without a new fetch? */
 function isCacheFresh(cached, nowMs, maxAgeHours) {
   const maxAge = (maxAgeHours === undefined ? CACHE_MAX_AGE_HOURS : maxAgeHours) * 3600 * 1000;
   if (!cached || typeof cached.fetchedAt !== "number" || nowMs - cached.fetchedAt >= maxAge) return false;
-  // Ein inzwischen vergangener Termin braucht den nächsten: neu laden.
+  // A date that has passed in the meantime needs the next one: reload.
   return !(isISODate(cached.date) && cached.date < localISODate(new Date(nowMs)));
 }
 
 /**
- * Lädt alle Ticker (parallel, begrenzt), nutzt frische Cache-Einträge ohne
- * Abruf und fällt pro Ticker auf den Cache zurück, wenn der Abruf scheitert.
+ * Loads all tickers (in parallel, limited), uses fresh cache entries without
+ * fetching and falls back to the cache per ticker when the fetch fails.
  * opts: {sleep, maxAgeHours}
  */
 async function loadAll(symbols, fetchText, cache, nowMs, opts) {
@@ -555,12 +572,17 @@ async function loadAll(symbols, fetchText, cache, nowMs, opts) {
 }
 
 /**
- * Ergänzt Tage bis zum Termin (relativ zu todayISO). Vergangene Termine
- * gelten als "offen" (der nächste ist noch nicht bekannt).
+ * Adds the days until the date (relative to todayISO, a date in `timeZone`).
+ * With a confirmed release time the calendar day is recomputed in `timeZone`
+ * (cached entries may come from another zone). Past dates count as "TBD"
+ * (the next one is not known yet).
  */
-function prepareEntry(entry, todayISO) {
-  let days = isISODate(entry.date) ? daysBetween(todayISO, entry.date) : null;
+function prepareEntry(entry, todayISO, timeZone) {
   let date = entry.date;
+  if (entry.estimated === false && typeof entry.releaseTs === "number") {
+    date = zonedParts(entry.releaseTs, timeZone || deviceTimeZone()).iso;
+  }
+  let days = isISODate(date) ? daysBetween(todayISO, date) : null;
   if (days !== null && days < 0) {
     days = null;
     date = null;
@@ -568,11 +590,11 @@ function prepareEntry(entry, todayISO) {
   return Object.assign({}, entry, { date, days });
 }
 
-/** Sortierung: nächster Termin zuerst, am selben Tag nach Uhrzeit (ohne Zeit danach), unbekannte zuletzt. */
-function sortEntries(entries, todayISO) {
+/** Sorting: next date first, same day by time (without time after), unknown last. */
+function sortEntries(entries, todayISO, timeZone) {
   const releaseOrder = (e) => (typeof e.releaseTs === "number" ? e.releaseTs : Infinity);
   return entries
-    .map((e) => prepareEntry(e, todayISO))
+    .map((e) => prepareEntry(e, todayISO, timeZone))
     .sort((a, b) => {
       if (a.days === null && b.days === null) return a.symbol.localeCompare(b.symbol);
       if (a.days === null) return 1;
@@ -581,7 +603,7 @@ function sortEntries(entries, todayISO) {
     });
 }
 
-/** Nächste Aktualisierung: in REFRESH_HOURS, spätestens kurz nach Mitternacht (Countdown). */
+/** Next refresh: in REFRESH_HOURS, at the latest shortly after midnight (countdown). */
 function nextRefreshDate(now, hours) {
   const h = hours === undefined ? REFRESH_HOURS : hours;
   const inHours = new Date(now.getTime() + h * 3600 * 1000);
@@ -589,18 +611,18 @@ function nextRefreshDate(now, hours) {
   return inHours < afterMidnight ? inHours : afterMidnight;
 }
 
-/** "14:05" bzw. "Mo 14:05", wenn nicht von heute. */
+/** "2:05 PM", or "Mon 2:05 PM" when not from today. */
 function formatStamp(ms, now) {
   const d = new Date(ms);
-  const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-  return localISODate(d) === localISODate(now) ? time : `${WEEKDAYS_DE[d.getDay()]} ${time}`;
+  const time = formatTime12(d.getHours(), d.getMinutes());
+  return localISODate(d) === localISODate(now) ? time : `${WEEKDAYS_EN[d.getDay()]} ${time}`;
 }
 
 /**
- * Kopfzeile rechts: Zeitstempel, wenn alles geladen wurde; "MSFT FEHLT" bzw.
- * "3 TICKER FEHLEN", wenn einzelne Abrufe scheiterten (Daten ggf. aus dem
- * Cache); "OFFLINE" nur, wenn gar nichts frisch geladen werden konnte.
- * Ticker ohne Termin (z. B. frische Börsengänge) sind kein Fehler.
+ * Header on the right: timestamp when everything loaded; "MSFT MISSING" or
+ * "3 TICKERS MISSING" when single fetches failed (data possibly from the
+ * cache); "OFFLINE" only when nothing at all could be loaded fresh.
+ * Tickers without a date (e.g. fresh IPOs) are not an error.
  */
 function statusLabel(entries, nowMs, now) {
   const failed = entries.filter((e) => e.stale || e.error);
@@ -609,14 +631,14 @@ function statusLabel(entries, nowMs, now) {
     const cached = failed.filter((e) => typeof e.fetchedAt === "number");
     if (cached.length === 0) return { warn: true, text: "OFFLINE" };
     const oldest = Math.min(...cached.map((e) => e.fetchedAt));
-    return { warn: true, text: `OFFLINE · STAND ${formatStamp(oldest, now).toUpperCase()}` };
+    return { warn: true, text: `OFFLINE · AS OF ${formatStamp(oldest, now).toUpperCase()}` };
   }
-  if (failed.length <= 2) return { warn: true, text: `${failed.map((e) => e.symbol).join(", ")} ${failed.length === 1 ? "FEHLT" : "FEHLEN"}` };
-  return { warn: true, text: `${failed.length} TICKER FEHLEN` };
+  if (failed.length <= 2) return { warn: true, text: `${failed.map((e) => e.symbol).join(", ")} MISSING` };
+  return { warn: true, text: `${failed.length} TICKERS MISSING` };
 }
 
 // ═══════════════════════════════════════════════════════════════════
-//  Scriptable: Netzwerk, Cache, Darstellung
+//  Scriptable: network, cache, rendering
 // ═══════════════════════════════════════════════════════════════════
 
 async function scriptableFetch(url) {
@@ -646,7 +668,7 @@ function readCache() {
     const path = cachePath();
     if (fm.fileExists(path)) return JSON.parse(fm.readString(path));
   } catch (e) {
-    console.warn(`Cache nicht lesbar: ${e}`);
+    console.warn(`Cache not readable: ${e}`);
   }
   return { version: 1, bySymbol: {} };
 }
@@ -655,11 +677,11 @@ function writeCache(cache) {
   try {
     FileManager.local().writeString(cachePath(), JSON.stringify(cache));
   } catch (e) {
-    console.warn(`Cache nicht schreibbar: ${e}`);
+    console.warn(`Cache not writable: ${e}`);
   }
 }
 
-// ── Look: Schwarz/Weiß mit Punktmatrix, ein rotes Signal (Nothing-inspiriert) ──
+// ── Look: black/white with dot matrix, one red signal (Nothing-inspired) ──
 
 const INK = {
   bg: "#000000",
@@ -688,7 +710,7 @@ function addText(stack, str, font, hex) {
 
 const dotImages = {};
 
-/** Zeichnet Text als runde Punkte (in Bildschirmauflösung, also @3x scharf). */
+/** Draws text as round dots (at screen resolution, so sharp at @3x). */
 function dotImage(text, pitch, hex) {
   const key = `${text}|${pitch}|${hex}`;
   if (dotImages[key]) return dotImages[key];
@@ -705,7 +727,7 @@ function dotImage(text, pitch, hex) {
   return dotImages[key];
 }
 
-/** Punkttext einfügen; schrumpft den Punktabstand, falls maxWidth sonst überschritten wird. */
+/** Adds dot text; shrinks the dot pitch if maxWidth would otherwise be exceeded. */
 function addDots(stack, text, pitch, hex, maxWidth) {
   const p = maxWidth ? fitPitch(text, maxWidth, pitch) : pitch;
   const size = dotTextSize(text, p);
@@ -722,7 +744,7 @@ function addRedDot(stack, size) {
   return dot;
 }
 
-/** Farbe der Countdown-Punkte: nah = weiß, fern/offen = grau. */
+/** Color of the countdown dots: near = white, far/TBD = gray. */
 function countdownInk(days) {
   const u = urgency(days);
   return u === "imminent" || u === "soon" ? INK.fg : INK.dim;
@@ -743,7 +765,7 @@ function addHeader(widget, state, title) {
   }
 }
 
-// ── Mittel: die drei nächsten Termine ───────────────────────────────
+// ── Medium: the next three dates ────────────────────────────────────
 
 function addFeaturedRow(widget, entry, o) {
   const row = widget.addStack();
@@ -751,7 +773,7 @@ function addFeaturedRow(widget, entry, o) {
   row.centerAlignContent();
   row.url = yahooQuoteURL(entry.symbol);
 
-  // Ticker + Firmenname
+  // Ticker + company name
   const left = row.addStack();
   left.layoutVertically();
   left.size = new Size(o.leftWidth, 0);
@@ -760,15 +782,15 @@ function addFeaturedRow(widget, entry, o) {
   addText(left, entry.name ? entry.name.toUpperCase() : " ", mono(o.caption), INK.dim);
   row.addSpacer(8);
 
-  // Datum (Punkte) + Wochentag/Uhrzeit in deutscher Zeit
+  // Date (dots) + weekday/time in the local time zone
   const mid = row.addStack();
   mid.layoutVertically();
   addDots(mid, entry.date ? dotDate(entry.date) : "--", o.pitch, entry.date ? INK.fg : INK.dim);
   mid.addSpacer(o.gap);
-  addText(mid, rowCaption(entry), mono(o.caption), INK.dim);
+  addText(mid, rowCaption(entry, deviceTimeZone()), mono(o.caption), INK.dim);
   row.addSpacer();
 
-  // Countdown, rechtsbündig; roter Punkt für heute/morgen
+  // Countdown, right-aligned; red dot for today/tomorrow
   const cd = countdownParts(entry.days);
   const right = row.addStack();
   right.layoutVertically();
@@ -791,13 +813,13 @@ function addFeaturedRow(widget, entry, o) {
 
 function buildList(widget, entries, state) {
   widget.setPadding(12, 16, 11, 16);
-  addHeader(widget, state, "NÄCHSTE QUARTALSZAHLEN");
+  addHeader(widget, state, "NEXT EARNINGS");
   widget.addSpacer(8);
 
   const o = { pitch: 1.9, countPitch: 2.2, caption: 9, gap: 3, leftWidth: 88, rightWidth: 84 };
   const featured = entries.slice(0, 3);
 
-  if (featured.length === 0) addText(widget, "KEINE TICKER EINGETRAGEN", mono(11), INK.dim);
+  if (featured.length === 0) addText(widget, "NO TICKERS SET", mono(11), INK.dim);
   featured.forEach((entry, i) => {
     if (i > 0) widget.addSpacer(7);
     addFeaturedRow(widget, entry, o);
@@ -820,10 +842,10 @@ async function main() {
     const { entries: raw, cache: newCache } = await loadAll(symbols, scriptableFetch, readCache(), now.getTime(), { sleep: scriptableSleep });
     writeCache(newCache);
 
-    const entries = sortEntries(raw, localISODate(now));
+    const entries = sortEntries(raw, localISODate(now), deviceTimeZone());
     buildList(widget, entries, statusLabel(entries, now.getTime(), now));
   } else {
-    addText(widget, "BITTE MITTLERE GRÖSSE WÄHLEN", mono(10), INK.fg).lineLimit = 3;
+    addText(widget, "PLEASE CHOOSE MEDIUM SIZE", mono(10), INK.fg).lineLimit = 3;
   }
 
   if (config.runsInWidget) {
@@ -834,7 +856,7 @@ async function main() {
   Script.complete();
 }
 
-// Export für Tests (Node). In Scriptable ist `module` ebenfalls vorhanden – harmlos.
+// Export for tests (Node). Scriptable also has `module` – harmless.
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     parseTickers,
@@ -842,6 +864,8 @@ if (typeof module !== "undefined" && module.exports) {
     daysBetween,
     urgency,
     zonedParts,
+    deviceTimeZone,
+    formatTime12,
     releaseTime,
     DOT_GLYPHS,
     normalizeDotText,
@@ -872,12 +896,12 @@ if (typeof module !== "undefined" && module.exports) {
   };
 }
 
-// Nur in Scriptable starten, nicht beim Import in Node.
+// Only run in Scriptable, not when imported in Node.
 if (typeof Script !== "undefined" && typeof config !== "undefined") {
   main().catch((e) => {
     console.error(e);
     const w = new ListWidget();
-    w.addText("Fehler: " + e.message).font = Font.systemFont(11);
+    w.addText("Error: " + e.message).font = Font.systemFont(11);
     if (config.runsInWidget) Script.setWidget(w);
     Script.complete();
   });
