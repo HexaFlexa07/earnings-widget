@@ -134,11 +134,12 @@ function collectText(node, out = []) {
 }
 
 /**
- * Runs EarningsWidget.js like Scriptable: with widget family, parameter,
- * fake network (routes: url → {status, body} | Error) and file system.
+ * Runs a widget script (default EarningsWidget.js) like Scriptable: with
+ * widget family, parameter, fake network (routes: url → {status, body} | Error)
+ * and file system.
  */
-function runWidget({ family, widgetParameter = null, routes = () => ({ status: 404, body: "" }), files = {}, runsInWidget = true }) {
-  const code = fs.readFileSync(path.join(__dirname, "..", "EarningsWidget.js"), "utf8");
+function runWidget({ family, widgetParameter = null, routes = () => ({ status: 404, body: "" }), files = {}, runsInWidget = true, script = "EarningsWidget.js" }) {
+  const code = fs.readFileSync(path.join(__dirname, "..", script), "utf8");
   return new Promise((resolve, reject) => {
     let widget = null;
     const ListWidget = function () { const w = makeWidget(); created.push(w); return w; };
@@ -178,7 +179,7 @@ function runWidget({ family, widgetParameter = null, routes = () => ({ status: 4
       },
     };
     try {
-      vm.runInNewContext(code, sandbox, { filename: "EarningsWidget.js" });
+      vm.runInNewContext(code, sandbox, { filename: script });
     } catch (e) {
       reject(e);
     }
