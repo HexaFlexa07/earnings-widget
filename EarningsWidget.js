@@ -8,8 +8,9 @@
  * mit Uhrzeit in deutscher Zeit. Schwarz-weiß, Punktmatrix-Schrift.
  * Gedacht für die mittlere Widget-Größe auf dem Home-Bildschirm.
  *
- * Datenquelle: Yahoo Finance (Kursseite, ohne API-Key), Fallback für
- * US-Ticker: StockAnalysis.com. Kein Server, kein Schlüssel nötig.
+ * Datenquelle: Yahoo Finance (Kursseite, ohne API-Key; zweiter Versuch über
+ * de.finance.yahoo.com), Fallback: StockAnalysis.com für US-Ticker und
+ * einige europäische/kanadische Börsen. Kein Server, kein Schlüssel nötig.
  */
 
 // ═══════════════════════════════════════════════════════════════════
@@ -387,51 +388,55 @@ function extractStockAnalysisEarnings(json, symbol) {
   return null;
 }
 
-function yahooQuoteURL(symbol) {
-  return `https://finance.yahoo.com/quote/${encodeURIComponent(symbol)}/`;
+function yahooQuoteURL(symbol, host = "finance.yahoo.com") {
+  return `https://${host}/quote/${encodeURIComponent(symbol)}/`;
 }
 
+// Yahoo-Suffix → Börsenkürzel bei StockAnalysis (nur geprüfte Börsen).
+const STOCKANALYSIS_EXCHANGES = { DE: "etr", F: "etr", L: "lon", PA: "epa", AS: "ams", SW: "swx", MI: "bit", TO: "tsx" };
+
+/** StockAnalysis-Datenadresse oder null, wenn die Börse nicht abgedeckt ist. */
 function stockAnalysisDataURL(symbol) {
-  return `https://stockanalysis.com/stocks/${encodeURIComponent(symbol.toLowerCase().replace(/-/g, "."))}/__data.json`;
+  if (isUSTicker(symbol)) {
+    return `https://stockanalysis.com/stocks/${encodeURIComponent(symbol.toLowerCase().replace(/-/g, "."))}/__data.json`;
+  }
+  const dot = symbol.lastIndexOf(".");
+  const exchange = STOCKANALYSIS_EXCHANGES[symbol.slice(dot + 1).toUpperCase()];
+  if (!exchange) return null;
+  return `https://stockanalysis.com/quote/${exchange}/${encodeURIComponent(symbol.slice(0, dot).toUpperCase())}/__data.json`;
 }
 
 /**
- * Holt den nächsten Termin für einen Ticker.
+ * Holt den nächsten Termin für einen Ticker: finance.yahoo.com, dann
+ * de.finance.yahoo.com, dann StockAnalysis (falls die Börse abgedeckt ist).
  * fetchText(url) → Promise<{status, body}>
- * Wirft bei Netzwerkfehlern; liefert {notFound: true}, wenn es den Ticker nicht gibt.
+ * Wirft, wenn keine Quelle Daten liefert; {notFound: true}, wenn alle 404 melden.
  */
 async function fetchEarnings(symbol, fetchText) {
-  let yahooStatus = null;
-  let yahooError = null;
-  try {
-    const res = await fetchText(yahooQuoteURL(symbol));
-    yahooStatus = res.status;
-    if (res.status === 200) {
-      const entry = extractYahooEarnings(res.body, symbol);
-      if (entry) return entry;
+  const statuses = [];
+  let firstError = null;
+  async function attempt(url, extract) {
+    try {
+      const res = await fetchText(url);
+      statuses.push(res.status);
+      return res.status === 200 ? extract(res.body, symbol) : null;
+    } catch (e) {
+      statuses.push(null);
+      firstError = firstError || e;
+      return null;
     }
-  } catch (e) {
-    yahooError = e;
   }
 
-  if (isUSTicker(symbol)) {
-    try {
-      const res = await fetchText(stockAnalysisDataURL(symbol));
-      if (res.status === 200) {
-        const entry = extractStockAnalysisEarnings(res.body, symbol);
-        if (entry) return entry;
-      }
-      if (res.status === 404 && yahooStatus === 404) {
-        return { symbol, name: "", date: null, estimated: null, notFound: true, source: null };
-      }
-    } catch (e) {
-      // fällt unten durch
-    }
-  } else if (yahooStatus === 404) {
+  let entry = await attempt(yahooQuoteURL(symbol), extractYahooEarnings);
+  if (!entry && statuses[0] !== 404) entry = await attempt(yahooQuoteURL(symbol, "de.finance.yahoo.com"), extractYahooEarnings);
+  const saURL = stockAnalysisDataURL(symbol);
+  if (!entry && saURL) entry = await attempt(saURL, extractStockAnalysisEarnings);
+  if (entry) return entry;
+
+  if (statuses.every((s) => s === 404)) {
     return { symbol, name: "", date: null, estimated: null, notFound: true, source: null };
   }
-
-  throw yahooError || new Error(`Keine Daten für ${symbol} (HTTP ${yahooStatus})`);
+  throw firstError || new Error(`Keine Daten für ${symbol} (HTTP ${statuses.join("/")})`);
 }
 
 /** Wie Promise.all über items, aber höchstens `limit` gleichzeitig. */
@@ -647,7 +652,7 @@ function addHeader(widget, state, title) {
   }
 }
 
-// ── Mittel (Hauptgröße) und Groß: die drei nächsten Termine ─────────
+// ── Mittel: die drei nächsten Termine ───────────────────────────────
 
 function addFeaturedRow(widget, entry, o) {
   const row = widget.addStack();
@@ -693,101 +698,21 @@ function addFeaturedRow(widget, entry, o) {
   addText(bottom, cd.small || " ", mono(o.caption), INK.dim);
 }
 
-function addCompactRow(widget, entry) {
-  const row = widget.addStack();
-  row.layoutHorizontally();
-  row.centerAlignContent();
-  row.url = yahooQuoteURL(entry.symbol);
-  const sym = row.addStack();
-  sym.size = new Size(72, 0);
-  addText(sym, entry.symbol, mono(11, true), INK.fg);
-  sym.addSpacer();
-  const date = entry.date ? `${entry.estimated ? "~" : ""}${dotDate(entry.date)}` : "--";
-  addText(row, date, mono(11), INK.dim);
-  row.addSpacer();
-  const cd = countdownParts(entry.days);
-  addText(row, cd.small ? `${cd.big} ${cd.small}` : cd.big, mono(11), INK.dim);
-}
+function buildList(widget, entries, state) {
+  widget.setPadding(12, 16, 11, 16);
+  addHeader(widget, state, "NÄCHSTE QUARTALSZAHLEN");
+  widget.addSpacer(8);
 
-function buildList(widget, entries, state, large) {
-  widget.setPadding(large ? 16 : 12, 16, large ? 14 : 11, 16);
-  addHeader(widget, state, large ? "EARNINGS" : "NÄCHSTE QUARTALSZAHLEN");
-  widget.addSpacer(large ? 14 : 8);
-
-  const o = large
-    ? { pitch: 2.4, countPitch: 2.8, caption: 10, gap: 4, leftWidth: 104, rightWidth: 104 }
-    : { pitch: 1.9, countPitch: 2.2, caption: 9, gap: 3, leftWidth: 88, rightWidth: 84 };
+  const o = { pitch: 1.9, countPitch: 2.2, caption: 9, gap: 3, leftWidth: 88, rightWidth: 84 };
   const featured = entries.slice(0, 3);
 
   if (featured.length === 0) addText(widget, "KEINE TICKER EINGETRAGEN", mono(11), INK.dim);
   featured.forEach((entry, i) => {
-    if (i > 0) widget.addSpacer(large ? 16 : 7);
+    if (i > 0) widget.addSpacer(7);
     addFeaturedRow(widget, entry, o);
   });
-
-  const rest = large ? entries.slice(3) : [];
-  if (rest.length > 0) {
-    widget.addSpacer(18);
-    addText(widget, "DANACH", mono(9, true), INK.faint);
-    widget.addSpacer(5);
-    const maxRest = 6;
-    rest.slice(0, maxRest).forEach((entry, i) => {
-      if (i > 0) widget.addSpacer(4);
-      addCompactRow(widget, entry);
-    });
-    if (rest.length > maxRest) {
-      widget.addSpacer(4);
-      addText(widget, `+${rest.length - maxRest} WEITERE`, mono(9), INK.faint);
-    }
-  }
   widget.addSpacer();
-  if (large) addText(widget, "ZEITEN IN DEUTSCHER ZEIT", mono(8), INK.faint);
   if (featured[0]) widget.url = yahooQuoteURL(featured[0].symbol);
-}
-
-// ── Klein: der nächste Termin, darunter der übernächste ─────────────
-
-function buildSmall(widget, entries, state) {
-  widget.setPadding(14, 14, 12, 14);
-  addHeader(widget, state, "EARNINGS");
-  widget.addSpacer();
-
-  const first = entries[0];
-  if (!first) {
-    addText(widget, "KEINE TICKER", mono(11), INK.dim);
-    widget.addSpacer();
-    return;
-  }
-  widget.url = yahooQuoteURL(first.symbol);
-  addDots(widget, first.symbol, 2.6, INK.fg, 128);
-  widget.addSpacer(3);
-  if (first.name) addText(widget, first.name.toUpperCase(), mono(9), INK.dim);
-  widget.addSpacer(8);
-
-  const cd = countdownParts(first.days);
-  const cRow = widget.addStack();
-  cRow.layoutHorizontally();
-  cRow.bottomAlignContent();
-  if (urgency(first.days) === "imminent") {
-    addRedDot(cRow, 7);
-    cRow.addSpacer(5);
-  }
-  addDots(cRow, cd.big, 3, countdownInk(first.days), 110);
-  if (cd.small) {
-    cRow.addSpacer(5);
-    addText(cRow, cd.small, mono(9), INK.dim);
-  }
-  widget.addSpacer(6);
-  addDots(widget, first.date ? dotDate(first.date) : "--", 1.7, INK.fg);
-  widget.addSpacer(3);
-  addText(widget, rowCaption(first), mono(8), INK.dim);
-
-  const second = entries[1];
-  if (second && second.date) {
-    widget.addSpacer(6);
-    const s = countdownParts(second.days);
-    addText(widget, `${second.symbol} · ${s.small ? `${s.big} ${s.small}` : s.big}`, mono(9), INK.faint);
-  }
 }
 
 // ── Main ───────────────────────────────────────────────────────────
@@ -808,25 +733,19 @@ async function main() {
     stamp: staleEntries.length > 0 ? `Stand ${formatStamp(oldest, now)}` : anyError ? "offline" : formatStamp(now.getTime(), now),
   };
 
-  const family = config.widgetFamily || "medium";
+  const family = (config.runsInWidget && config.widgetFamily) || "medium";
   const widget = new ListWidget();
   widget.refreshAfterDate = nextRefreshDate(now);
 
   widget.backgroundColor = ink(INK.bg);
-  if (family.startsWith("accessory")) {
-    // Bewusst kein Sperrbildschirm-Widget: nur Hinweis.
-    addText(widget, "NUR FÜR DEN HOME-BILDSCHIRM", mono(10), INK.fg);
+  if (family === "medium") {
+    buildList(widget, entries, state);
   } else {
-    if (family === "small") buildSmall(widget, entries, state);
-    else buildList(widget, entries, state, family === "large" || family === "extraLarge");
+    addText(widget, "BITTE MITTLERE GRÖSSE WÄHLEN", mono(10), INK.fg).lineLimit = 3;
   }
 
   if (config.runsInWidget) {
     Script.setWidget(widget);
-  } else if (family === "small") {
-    await widget.presentSmall();
-  } else if (family === "large") {
-    await widget.presentLarge();
   } else {
     await widget.presentMedium();
   }

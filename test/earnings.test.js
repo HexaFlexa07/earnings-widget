@@ -185,10 +185,63 @@ test("fetchEarnings: Netzwerkfehler → wirft (Cache übernimmt)", async () => {
   await assert.rejects(() => w.fetchEarnings("AAPL", f), /offline/);
 });
 
-test("fetchEarnings: Nicht-US-Ticker ohne Fallback", async () => {
-  const f = fakeFetch([["https://finance.yahoo.com/", { status: 500, body: "" }]]);
-  await assert.rejects(() => w.fetchEarnings("SAP.DE", f));
-  assert.equal(f.calls.length, 1);
+test("fetchEarnings: Consent-Seite → de.finance.yahoo.com, US-Termin behält die Uhrzeit", async () => {
+  const f = fakeFetch([
+    ["https://finance.yahoo.com/", { status: 200, body: CONSENT_PAGE }],
+    ["https://de.finance.yahoo.com/quote/JPM/", { status: 200, body: yahooPage("JPM", { earningsDate: [ts(2027, 1, 14, 13, 30)], isEstimate: false, longName: "JPMorgan Chase & Co." }) }],
+  ]);
+  const e = await w.fetchEarnings("JPM", f);
+  assert.equal(e.source, "yahoo");
+  assert.equal(e.releaseTs, ts(2027, 1, 14, 13, 30));
+  assert.equal(w.rowCaption(e), "DO · 14:30 UHR");
+  assert.deepEqual(f.calls, ["https://finance.yahoo.com/quote/JPM/", "https://de.finance.yahoo.com/quote/JPM/"]);
+});
+
+test("fetchEarnings: SAP.DE hinter Consent-Seite → de.finance.yahoo.com mit Uhrzeit", async () => {
+  const f = fakeFetch([
+    ["https://finance.yahoo.com/", { status: 200, body: CONSENT_PAGE }],
+    ["https://de.finance.yahoo.com/quote/SAP.DE/", { status: 200, body: yahooPage("SAP.DE", { earningsDate: [1801130400], isEstimate: false, longName: "SAP SE" }) }],
+  ]);
+  const e = await w.fetchEarnings("SAP.DE", f);
+  assert.equal(e.name, "SAP");
+  assert.equal(e.date, "2027-01-28");
+  assert.equal(e.releaseTs, 1801130400);
+  assert.equal(w.rowCaption(e), "DO · CA. 11:00 UHR");
+});
+
+test("fetchEarnings: SAP.DE ohne Yahoo → StockAnalysis (Xetra), Datum ohne Uhrzeit", async () => {
+  const f = fakeFetch([
+    ["https://finance.yahoo.com/", { status: 200, body: CONSENT_PAGE }],
+    ["https://de.finance.yahoo.com/", { status: 500, body: "" }],
+    ["https://stockanalysis.com/quote/etr/SAP/__data.json", { status: 200, body: stockAnalysisData({ name: "SAP", earningsDate: "Jan 28, 2027", label: "Earnings Date" }) }],
+  ]);
+  const e = await w.fetchEarnings("SAP.DE", f);
+  assert.equal(e.source, "stockanalysis");
+  assert.equal(e.date, "2027-01-28");
+  assert.equal(e.estimated, false);
+  assert.equal(e.releaseTs, null);
+  assert.equal(w.rowCaption(e), "DO · ZEIT OFFEN");
+});
+
+test("stockAnalysisDataURL: US-Ticker und geprüfte Börsen, sonst null", () => {
+  assert.equal(w.stockAnalysisDataURL("BRK-B"), "https://stockanalysis.com/stocks/brk.b/__data.json");
+  assert.equal(w.stockAnalysisDataURL("SIE.F"), "https://stockanalysis.com/quote/etr/SIE/__data.json");
+  assert.equal(w.stockAnalysisDataURL("SHEL.L"), "https://stockanalysis.com/quote/lon/SHEL/__data.json");
+  assert.equal(w.stockAnalysisDataURL("MC.PA"), "https://stockanalysis.com/quote/epa/MC/__data.json");
+  assert.equal(w.stockAnalysisDataURL("ASML.AS"), "https://stockanalysis.com/quote/ams/ASML/__data.json");
+  assert.equal(w.stockAnalysisDataURL("NESN.SW"), "https://stockanalysis.com/quote/swx/NESN/__data.json");
+  assert.equal(w.stockAnalysisDataURL("ENI.MI"), "https://stockanalysis.com/quote/bit/ENI/__data.json");
+  assert.equal(w.stockAnalysisDataURL("RY.TO"), "https://stockanalysis.com/quote/tsx/RY/__data.json");
+  assert.equal(w.stockAnalysisDataURL("7203.T"), null);
+});
+
+test("fetchEarnings: Börse ohne Fallback, alle Quellen gestört → Fehler bzw. notFound", async () => {
+  const f = fakeFetch([["https://", { status: 500, body: "" }]]);
+  await assert.rejects(() => w.fetchEarnings("7203.T", f));
+  assert.deepEqual(f.calls, ["https://finance.yahoo.com/quote/7203.T/", "https://de.finance.yahoo.com/quote/7203.T/"]);
+  const nf = fakeFetch([]);
+  assert.equal((await w.fetchEarnings("7203.T", nf)).notFound, true);
+  assert.deepEqual(nf.calls, ["https://finance.yahoo.com/quote/7203.T/"]);
 });
 
 // ── Cache ──────────────────────────────────────────────────────────

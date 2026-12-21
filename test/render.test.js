@@ -35,16 +35,24 @@ function online(url) {
   return { status: 404, body: "" };
 }
 
-for (const family of ["small", "medium", "large", "extraLarge"]) {
-  test(`rendert ${family} ohne Fehler`, async () => {
+test("rendert medium ohne Fehler", async () => {
+  const { widget, error } = await runWidget({ family: "medium", routes: online });
+  assert.equal(error, undefined);
+  assert.ok(widget, "kein Widget gesetzt");
+  assert.ok(widget.refreshAfterDate instanceof Date);
+  assert.equal(widget.backgroundColor.hex, "#000000");
+  const dots = collectDotTexts(widget, w.layoutDotText, CANDIDATES);
+  assert.ok(!dots.includes("<?>"), `unlesbarer Punkttext: ${dots.join(", ")}`);
+  assert.ok(dots.includes("MSFT"), `nächster Termin (MSFT) fehlt: ${dots.join(", ")}`);
+});
+
+for (const family of ["small", "large", "extraLarge", "accessoryRectangular", "accessoryInline", "accessoryCircular"]) {
+  test(`${family}: nur Hinweis auf die mittlere Größe, kein Absturz`, async () => {
     const { widget, error } = await runWidget({ family, routes: online });
     assert.equal(error, undefined);
-    assert.ok(widget, "kein Widget gesetzt");
-    assert.ok(widget.refreshAfterDate instanceof Date);
     assert.equal(widget.backgroundColor.hex, "#000000");
-    const dots = collectDotTexts(widget, w.layoutDotText, CANDIDATES);
-    assert.ok(!dots.includes("<?>"), `unlesbarer Punkttext: ${dots.join(", ")}`);
-    assert.ok(dots.includes("MSFT"), `nächster Termin (MSFT) fehlt: ${dots.join(", ")}`);
+    assert.deepEqual(collectText(widget), ["BITTE MITTLERE GRÖSSE WÄHLEN"]);
+    assert.deepEqual(collectDotTexts(widget, w.layoutDotText, CANDIDATES), []);
   });
 }
 
@@ -73,13 +81,12 @@ test("medium: roter Punkt nur für heute/morgen", async () => {
   assert.equal(reds.length, 1);
 });
 
-test("large: drei groß, die übrigen kompakt darunter", async () => {
-  const { widget } = await runWidget({ family: "large", widgetParameter: SYMBOLS.join(","), routes: online });
+test("medium: auch bei vielen Tickern nur die drei nächsten", async () => {
+  const { widget } = await runWidget({ family: "medium", widgetParameter: SYMBOLS.join(","), routes: online });
   const dots = collectDotTexts(widget, w.layoutDotText, CANDIDATES);
   assert.deepEqual(dots.filter((d) => SYMBOLS.includes(d)), ["MSFT", "GOOGL", "AAPL"]);
   const text = collectText(widget);
-  assert.ok(text.includes("DANACH"));
-  for (const sym of ["AMZN", "NVDA", "SPY"]) assert.ok(text.includes(sym), `${sym} fehlt`);
+  for (const sym of ["AMZN", "NVDA", "SPY"]) assert.ok(!text.includes(sym), `${sym} sollte fehlen`);
 });
 
 test("Widget-Parameter ersetzt die Ticker-Liste", async () => {
@@ -98,18 +105,13 @@ test("offline: zeigt letzten Stand aus dem Cache mit Hinweis", async () => {
 });
 
 test("offline ohne Cache: kein Absturz", async () => {
-  const { widget, error } = await runWidget({ family: "small", routes: () => new Error("offline") });
+  const { widget, error } = await runWidget({ family: "medium", routes: () => new Error("offline") });
   assert.equal(error, undefined);
   assert.ok(collectText(widget).includes("offline"));
-});
-
-test("Sperrbildschirm wird nicht unterstützt: nur Hinweis, kein Absturz", async () => {
-  const { widget, error } = await runWidget({ family: "accessoryRectangular", routes: online });
-  assert.equal(error, undefined);
-  assert.deepEqual(collectText(widget), ["NUR FÜR DEN HOME-BILDSCHIRM"]);
 });
 
 test("in der App (nicht als Widget) wird eine Vorschau gezeigt", async () => {
   const { widget } = await runWidget({ family: null, runsInWidget: false, routes: online });
   assert.equal(widget.presented, "Medium");
+  assert.ok(collectDotTexts(widget, w.layoutDotText, CANDIDATES).includes("MSFT"));
 });

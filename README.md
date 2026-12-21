@@ -64,20 +64,14 @@ Es gilt die Schreibweise von [Yahoo Finance](https://finance.yahoo.com):
 
 Bei einem falschen Ticker zeigt das Widget „Ticker unbekannt“.
 
-## Größen
+## Größe
 
-| Größe | Inhalt |
-|---|---|
-| **Mittel (empfohlen)** | Die 3 nächsten Termine mit Firma, Datum, Uhrzeit und Countdown |
-| Klein | Der nächste Termin, darunter der übernächste in einer Zeile |
-| Groß | Die 3 nächsten groß, darunter die übrigen Aktien in einer Liste |
-
-Ein Sperrbildschirm-Widget gibt es bewusst nicht.
+Das Widget gibt es nur in der **mittleren Größe**: die 3 nächsten Termine mit Firma, Datum, Uhrzeit und Countdown. Wählst du eine andere Größe (klein, groß, extragroß) oder legst es auf den Sperrbildschirm, zeigt es nur den Hinweis „BITTE MITTLERE GRÖSSE WÄHLEN“. Ein Sperrbildschirm-Widget gibt es bewusst nicht.
 
 ## Datenquelle, Aktualisierung, Offline
 
-- **Datenquelle:** [Yahoo Finance](https://finance.yahoo.com). Das Widget liest den Termin aus der normalen Kursseite. Es braucht **keinen API-Schlüssel, kein Konto und keinen Server**. Antwortet Yahoo nicht wie erwartet, nimmt das Widget für US-Aktien ersatzweise [StockAnalysis](https://stockanalysis.com) (nur Datum und bestätigt/geschätzt, ohne Uhrzeit).
-- **Uhrzeit:** Sie erscheint nur bei bestätigten Terminen. Sie stammt von Yahoo und kann auch die Zeit der Telefonkonferenz sein statt die der Veröffentlichung. Bei Nicht-US-Aktien steht immer „CA.“ vor der Zeit.
+- **Datenquelle:** [Yahoo Finance](https://finance.yahoo.com). Das Widget liest den Termin aus der normalen Kursseite. Es braucht **keinen API-Schlüssel, kein Konto und keinen Server**. Von einem deutschen Anschluss aus kam bei Tests keine Cookie-Zustimmungsseite. Liefert finance.yahoo.com trotzdem keine Daten (z. B. wegen einer solchen Seite), versucht das Widget dieselbe Seite auf [de.finance.yahoo.com](https://de.finance.yahoo.com). Klappt auch das nicht, nimmt es ersatzweise [StockAnalysis](https://stockanalysis.com) (nur Datum und bestätigt/geschätzt, ohne Uhrzeit). Das geht für US-Aktien und für Ticker mit den Endungen `.DE`, `.F` (Xetra), `.L` (London), `.PA` (Paris), `.AS` (Amsterdam), `.SW` (Schweiz), `.MI` (Mailand) und `.TO` (Toronto).
+- **Uhrzeit:** Sie erscheint nur bei bestätigten Terminen und kommt nur von Yahoo. Sie kann auch die Zeit der Telefonkonferenz sein statt die der Veröffentlichung. Bei Nicht-US-Aktien steht immer „CA.“ vor der Zeit.
 - **Aktualisierung:** Das Widget bittet iOS etwa alle 4 Stunden und kurz nach Mitternacht (für den Countdown) um ein Update. Wann iOS wirklich aktualisiert, entscheidet das System. Ändern kannst du das oben im Skript mit `REFRESH_HOURS`.
 - **Offline / Quelle gestört:** Das Widget speichert den letzten erfolgreichen Stand auf dem iPhone. Klappt der Abruf nicht, zeigt es diesen Stand weiter an, oben rechts mit rotem Punkt und „Stand Mo 14:05“.
 - **Inoffiziell:** Yahoo bietet diese Daten nicht offiziell für Apps an. Ändert Yahoo seine Seite, kann der Abruf ausfallen. Dann greift der Ersatz bzw. der gespeicherte Stand, und das Skript muss angepasst werden.
