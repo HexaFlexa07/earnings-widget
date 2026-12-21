@@ -75,7 +75,7 @@ Das Widget gibt es nur in der **mittleren Größe**: die 3 nächsten Termine mit
 - **Uhrzeit:** Sie erscheint nur bei bestätigten Terminen und kommt nur von Yahoo. Sie kann auch die Zeit der Telefonkonferenz sein statt die der Veröffentlichung. Bei Nicht-US-Aktien steht immer „CA.“ vor der Zeit.
 - **Aktualisierung:** Das Widget bittet iOS etwa alle 4 Stunden und kurz nach Mitternacht (für den Countdown) um ein Update. Wann iOS wirklich aktualisiert, entscheidet das System. Ändern kannst du das oben im Skript mit `REFRESH_HOURS`.
 - **Statuszeile oben rechts:**
-  - **Uhrzeit** (z. B. „14:05“): Alles wurde geladen. Ein Ticker ohne Termin, z. B. nach einem frischen Börsengang, zählt nicht als Fehler. Er steht mit „TERMIN OFFEN“ am Ende der Liste.
+  - **Uhrzeit** (z. B. „14:05“): Alle Termine sind aktuell, jeder höchstens 12 Stunden alt (`CACHE_MAX_AGE_HOURS`). Ein Ticker ohne Termin, z. B. nach einem frischen Börsengang, zählt nicht als Fehler. Er steht mit „TERMIN OFFEN“ am Ende der Liste.
   - **Roter Punkt und „MSFT FEHLT“** (oder „3 TICKER FEHLEN“): Einzelne Ticker konnten nicht geladen werden. Für sie zeigt das Widget den zuletzt gespeicherten Stand, falls es einen gibt.
   - **Roter Punkt und „OFFLINE · STAND MO 14:05“:** Gar nichts konnte frisch geladen werden. Das Widget zeigt den gespeicherten Stand von diesem Zeitpunkt.
 - **Inoffiziell:** Yahoo bietet diese Daten nicht offiziell für Apps an. Ändert Yahoo seine Seite, kann der Abruf ausfallen. Dann greift der Ersatz bzw. der gespeicherte Stand, und das Skript muss angepasst werden.

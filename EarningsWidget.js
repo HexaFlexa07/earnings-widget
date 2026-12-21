@@ -39,7 +39,7 @@ const FETCH_CONCURRENCY = 2;
 // Gespeicherte Termine so lange wiederverwenden, statt jedes Mal alle Ticker
 // neu zu laden (Termine ändern sich selten; schont Yahoos Anfrage-Limit).
 const CACHE_MAX_AGE_HOURS = 12;
-// Bei 429/5xx/Netzwerkfehler einmal nach kurzer Pause erneut versuchen.
+// Bei 429/5xx einmal nach kurzer Pause erneut versuchen (Netzwerkfehler nicht).
 const RETRY_DELAY_MS = 1500;
 
 const WEEKDAYS_DE = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
@@ -455,10 +455,12 @@ function isRetryable(status) {
 async function fetchEarnings(symbol, fetchText, sleep) {
   const statuses = [];
   let firstError = null;
+  let rateLimited = false;
   async function once(url, extract, isNotFound) {
     try {
       const res = await fetchText(url);
       const status = res.status === 200 && isNotFound && isNotFound(res.body) ? 404 : res.status;
+      if (status === 429) rateLimited = true;
       return { status, entry: res.status === 200 ? extract(res.body, symbol) : null };
     } catch (e) {
       firstError = firstError || e;
@@ -476,7 +478,7 @@ async function fetchEarnings(symbol, fetchText, sleep) {
   }
 
   let entry = await attempt(yahooQuoteURL(symbol, "de.finance.yahoo.com"), extractYahooEarnings, yahooNotFound);
-  if (!entry && statuses[0] !== 404 && statuses[0] !== 429) entry = await attempt(yahooQuoteURL(symbol), extractYahooEarnings, yahooNotFound);
+  if (!entry && statuses[0] !== 404 && !rateLimited) entry = await attempt(yahooQuoteURL(symbol), extractYahooEarnings, yahooNotFound);
   const saURL = stockAnalysisDataURL(symbol);
   if (!entry && saURL) entry = await attempt(saURL, extractStockAnalysisEarnings, stockAnalysisNotFound);
   if (entry) return entry;

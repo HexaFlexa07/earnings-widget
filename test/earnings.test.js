@@ -353,6 +353,28 @@ test("fetchEarnings: 429 auf de.finance (auch nach dem zweiten Versuch) → fina
   ]);
 });
 
+test("fetchEarnings: 429 auf de.finance, zweiter Versuch scheitert anders → finance.yahoo.com trotzdem übersprungen", async () => {
+  const calls = [];
+  const deResponses = [RATE_LIMITED, new Error("timeout")];
+  const f = async (url) => {
+    calls.push(url);
+    if (url.startsWith("https://de.finance.yahoo.com/")) {
+      const res = deResponses.shift();
+      if (res instanceof Error) throw res;
+      return res;
+    }
+    if (url.startsWith("https://stockanalysis.com/stocks/msft/")) return { status: 200, body: stockAnalysisData({ name: "Microsoft" }) };
+    return { status: 200, body: yahooPage("MSFT", { earningsDate: [ts(2027, 1, 27, 21, 0)], isEstimate: true }) };
+  };
+  const e = await w.fetchEarnings("MSFT", f, async () => {});
+  assert.equal(e.source, "stockanalysis");
+  assert.deepEqual(calls, [
+    "https://de.finance.yahoo.com/quote/MSFT/",
+    "https://de.finance.yahoo.com/quote/MSFT/",
+    "https://stockanalysis.com/stocks/msft/__data.json",
+  ]);
+});
+
 test("fetchEarnings: Netzwerkfehler → kein zweiter Versuch, keine Pause, nächste Quelle", async () => {
   const sleeps = [];
   const f = fakeFetch([
