@@ -22,7 +22,7 @@ class Color {
     this.alpha = alpha;
   }
   static dynamic(light, dark) {
-    if (!(light instanceof Color) || !(dark instanceof Color)) throw new TypeError("Color.dynamic braucht Colors");
+    if (!(light instanceof Color) || !(dark instanceof Color)) throw new TypeError("Color.dynamic needs Colors");
     return Object.assign(new Color(light.hex), { dark });
   }
 }
@@ -32,7 +32,7 @@ class Point { constructor(x, y) { this.x = x; this.y = y; } }
 class LinearGradient { constructor() { this.colors = []; this.locations = []; } }
 class Rect {
   constructor(x, y, w, h) {
-    if ([x, y, w, h].some((v) => typeof v !== "number" || !isFinite(v))) throw new TypeError("Rect braucht Zahlen");
+    if ([x, y, w, h].some((v) => typeof v !== "number" || !isFinite(v))) throw new TypeError("Rect needs numbers");
     Object.assign(this, { x, y, width: w, height: h });
   }
 }
@@ -43,8 +43,8 @@ function makeDrawContext() {
   let fill = null;
   return sealed({
     kind: "DrawContext", size: null, opaque: true, respectScreenScale: false,
-    setFillColor(c) { if (!(c instanceof Color)) throw new TypeError("setFillColor braucht Color"); fill = c; },
-    fillEllipse(r) { if (!(r instanceof Rect)) throw new TypeError("fillEllipse braucht Rect"); ellipses.push({ rect: r, color: fill && fill.hex }); },
+    setFillColor(c) { if (!(c instanceof Color)) throw new TypeError("setFillColor needs Color"); fill = c; },
+    fillEllipse(r) { if (!(r instanceof Rect)) throw new TypeError("fillEllipse needs Rect"); ellipses.push({ rect: r, color: fill && fill.hex }); },
     getImage() {
       if (!(this.size instanceof Size)) throw new Error("DrawContext.size missing");
       return { __image: true, size: this.size, ellipses: ellipses.slice() };

@@ -633,7 +633,7 @@ function statusLabel(entries, nowMs, now) {
     const oldest = Math.min(...cached.map((e) => e.fetchedAt));
     return { warn: true, text: `OFFLINE · AS OF ${formatStamp(oldest, now).toUpperCase()}` };
   }
-  if (failed.length <= 2) return { warn: true, text: `${failed.map((e) => e.symbol).join(", ")} ${"MISSING"}` };
+  if (failed.length <= 2) return { warn: true, text: `${failed.map((e) => e.symbol).join(", ")} MISSING` };
   return { warn: true, text: `${failed.length} TICKERS MISSING` };
 }
 
