@@ -67,7 +67,7 @@ function sealed(obj) {
 }
 
 function makeText(text) {
-  if (typeof text !== "string") throw new TypeError(`addText erwartet String, bekam ${typeof text}`);
+  if (typeof text !== "string") throw new TypeError(`addText expects a string, got ${typeof text}`);
   return sealed({
     kind: "WidgetText", text, font: null, textColor: null, lineLimit: 0, minimumScaleFactor: 1, textOpacity: 1, url: null,
     shadowColor: null, shadowRadius: 0, shadowOffset: null,
