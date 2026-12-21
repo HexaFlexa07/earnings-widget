@@ -501,15 +501,16 @@ function prepareEntry(entry, todayISO) {
   return Object.assign({}, entry, { date, days });
 }
 
-/** Sortierung: nächster Termin zuerst, unbekannte zuletzt (alphabetisch). */
+/** Sortierung: nächster Termin zuerst, am selben Tag nach Uhrzeit (ohne Zeit danach), unbekannte zuletzt. */
 function sortEntries(entries, todayISO) {
+  const releaseOrder = (e) => (typeof e.releaseTs === "number" ? e.releaseTs : Infinity);
   return entries
     .map((e) => prepareEntry(e, todayISO))
     .sort((a, b) => {
       if (a.days === null && b.days === null) return a.symbol.localeCompare(b.symbol);
       if (a.days === null) return 1;
       if (b.days === null) return -1;
-      return a.days - b.days || a.symbol.localeCompare(b.symbol);
+      return a.days - b.days || releaseOrder(a) - releaseOrder(b) || a.symbol.localeCompare(b.symbol);
     });
 }
 

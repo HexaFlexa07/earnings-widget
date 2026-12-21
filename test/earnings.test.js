@@ -298,6 +298,19 @@ test("sortEntries: nächster Termin zuerst, offene/vergangene zuletzt", () => {
   assert.equal(sorted[4].date, null);
 });
 
+test("sortEntries: am selben Tag zuerst die frühere Uhrzeit, ohne Uhrzeit danach", () => {
+  const sorted = w.sortEntries(
+    [
+      { symbol: "AAPL", date: "2027-01-28", estimated: false, releaseTs: ts(2027, 1, 28, 21, 0) },
+      { symbol: "ABC", date: "2027-01-28", estimated: true, releaseTs: null },
+      { symbol: "MSFT", date: "2027-01-28", estimated: false, releaseTs: ts(2027, 1, 28, 12, 30) },
+      { symbol: "NVDA", date: "2027-01-27" },
+    ],
+    "2026-12-21",
+  );
+  assert.deepEqual(sorted.map((e) => e.symbol), ["NVDA", "MSFT", "AAPL", "ABC"]);
+});
+
 // ── Aktualisierung ─────────────────────────────────────────────────
 
 test("nextRefreshDate: alle paar Stunden, aber kurz nach Mitternacht für den Countdown", () => {
