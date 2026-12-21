@@ -42,8 +42,66 @@ const CACHE_MAX_AGE_HOURS = 12;
 // On 429/5xx retry once after a short pause (not on network errors).
 const RETRY_DELAY_MS = 1500;
 
+// Language of this copy. The build (build.js) generates EarningsWidget.js
+// with "en" and EarningsWidget-DE.js with "de" from src/EarningsWidget.js.
+const LANGUAGE = "en";
+
 const WEEKDAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// Everything the widget shows that depends on the language. Dot-matrix texts
+// (months, countdown) may only use characters from DOT_GLYPHS.
+const LOCALES = {
+  en: {
+    title: "NEXT EARNINGS",
+    noTickers: "NO TICKERS SET",
+    chooseMedium: "PLEASE CHOOSE MEDIUM SIZE",
+    weekdays: WEEKDAYS_EN,
+    months: MONTHS_EN.map((m) => m.toUpperCase()),
+    /** Day and month abbreviation → dot-matrix date: "JAN 28" (US order). */
+    dotDate: (day, month) => `${month} ${day}`,
+    /** 14, 30 → "2:30 PM" (US 12-hour clock). */
+    time: (hour, minute) => formatTime12(hour, minute),
+    /** Time below the date: "~4:00 PM" when approximate. */
+    releaseTime: (time, approx) => `${approx ? "~" : ""}${time}`,
+    estimated: "ESTIMATED",
+    timeTbd: "TIME TBD",
+    dateTbd: "DATE TBD",
+    unknownTicker: "UNKNOWN TICKER",
+    noData: "NO DATA",
+    countdown: { tbd: "TBD", today: "TODAY", tomorrow: "TOMORROW", days: "DAYS" },
+    offline: "OFFLINE",
+    asOf: "AS OF",
+    missing: (symbols) => `${symbols.join(", ")} MISSING`,
+    manyMissing: (count) => `${count} TICKERS MISSING`,
+    error: "Error",
+  },
+  de: {
+    title: "NÄCHSTE QUARTALSZAHLEN",
+    noTickers: "KEINE TICKER EINGETRAGEN",
+    chooseMedium: "BITTE MITTLERE GRÖSSE WÄHLEN",
+    weekdays: ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"],
+    months: ["JAN", "FEB", "MÄR", "APR", "MAI", "JUN", "JUL", "AUG", "SEP", "OKT", "NOV", "DEZ"],
+    /** Day and month abbreviation → dot-matrix date: "28 JAN" (German order). */
+    dotDate: (day, month) => `${day} ${month}`,
+    /** 14, 30 → "14:30" (24-hour clock). */
+    time: (hour, minute) => `${pad2(hour)}:${pad2(minute)}`,
+    /** Time below the date: "14:30 UHR", "CA. 22:00 UHR" when approximate. */
+    releaseTime: (time, approx) => `${approx ? "CA. " : ""}${time} UHR`,
+    estimated: "GESCHÄTZT",
+    timeTbd: "ZEIT OFFEN",
+    dateTbd: "TERMIN OFFEN",
+    unknownTicker: "TICKER UNBEKANNT",
+    noData: "KEINE DATEN",
+    countdown: { tbd: "OFFEN", today: "HEUTE", tomorrow: "MORGEN", days: "TAGE" },
+    offline: "OFFLINE",
+    asOf: "STAND",
+    missing: (symbols) => `${symbols.join(", ")} ${symbols.length === 1 ? "FEHLT" : "FEHLEN"}`,
+    manyMissing: (count) => `${count} TICKER FEHLEN`,
+    error: "Fehler",
+  },
+};
+const L = LOCALES[LANGUAGE];
 
 // ═══════════════════════════════════════════════════════════════════
 //  Pure functions (no Scriptable APIs, testable with Node)
@@ -134,7 +192,8 @@ function zonedParts(unixSeconds, timeZone) {
 }
 
 /**
- * Release time in the given time zone (default: the device's), US 12-hour format.
+ * Release time in the given time zone (default: the device's), in the
+ * language's clock format (EN: "2:30 PM", DE: "14:30").
  * Only for confirmed dates with a timestamp; otherwise null.
  * approx = true when Yahoo probably only means "after market close"
  * (placeholder 16:00 New York) or it is not a US ticker.
@@ -147,7 +206,7 @@ function releaseTime(entry, timeZone) {
     const ny = zonedParts(entry.releaseTs, "America/New_York");
     approx = ny.hour === 16 && ny.minute === 0;
   }
-  return { time: formatTime12(local.hour, local.minute), approx };
+  return { time: L.time(local.hour, local.minute), approx };
 }
 
 // ── Dot-matrix font (own 5×7 bitmap, no font file needed) ──
@@ -243,35 +302,36 @@ function fitPitch(text, maxWidth, pitch) {
   return Math.min(pitch, Math.floor((maxWidth / cols) * 100) / 100);
 }
 
-const MONTHS_DOT = MONTHS_EN.map((m) => m.toUpperCase());
-
-/** "2027-01-28" → "JAN 28" (for the dot matrix, US order). */
+/** "2027-01-28" → "JAN 28" (EN) / "28 JAN" (DE), for the dot matrix. */
 function dotDate(iso) {
   if (!isISODate(iso)) return "--";
   const d = new Date(isoToUTC(iso));
-  return `${MONTHS_DOT[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  return L.dotDate(d.getUTCDate(), L.months[d.getUTCMonth()]);
 }
 
 /** Countdown for the dot matrix: big (dots) + small (label). */
 function countdownParts(days) {
-  if (days === null || days === undefined || days < 0) return { big: "--", small: "TBD" };
-  if (days === 0) return { big: "TODAY", small: "" };
-  if (days === 1) return { big: "TOMORROW", small: "" };
-  return { big: String(days), small: "DAYS" };
+  if (days === null || days === undefined || days < 0) return { big: "--", small: L.countdown.tbd };
+  if (days === 0) return { big: L.countdown.today, small: "" };
+  if (days === 1) return { big: L.countdown.tomorrow, small: "" };
+  return { big: String(days), small: L.countdown.days };
 }
 
-/** Small line below the date: "THU · 4:30 PM", "THU · ~4:00 PM", "THU · ESTIMATED" … */
+/**
+ * Small line below the date: "THU · 4:30 PM", "THU · ~4:00 PM", "THU · ESTIMATED" …
+ * (DE: "DO · 22:30 UHR", "DO · CA. 22:00 UHR", "DO · GESCHÄTZT" …)
+ */
 function rowCaption(entry, timeZone) {
-  if (entry.notFound) return "UNKNOWN TICKER";
-  if (entry.error) return "NO DATA";
-  if (!entry.date) return "DATE TBD";
+  if (entry.notFound) return L.unknownTicker;
+  if (entry.error) return L.noData;
+  if (!entry.date) return L.dateTbd;
   const rt = releaseTime(entry, timeZone);
   // With a confirmed time, the weekday is the one in the local time zone.
   const iso = rt ? zonedParts(entry.releaseTs, timeZone || deviceTimeZone()).iso : entry.date;
-  const wd = WEEKDAYS_EN[new Date(isoToUTC(iso)).getUTCDay()].toUpperCase();
-  if (entry.estimated) return `${wd} · ESTIMATED`;
-  if (!rt) return `${wd} · TIME TBD`;
-  return `${wd} · ${rt.approx ? "~" : ""}${rt.time}`;
+  const wd = L.weekdays[new Date(isoToUTC(iso)).getUTCDay()].toUpperCase();
+  if (entry.estimated) return `${wd} · ${L.estimated}`;
+  if (!rt) return `${wd} · ${L.timeTbd}`;
+  return `${wd} · ${L.releaseTime(rt.time, rt.approx)}`;
 }
 
 /** Tickers without an exchange suffix (".DE", ".L" …) count as US tickers. */
@@ -611,16 +671,16 @@ function nextRefreshDate(now, hours) {
   return inHours < afterMidnight ? inHours : afterMidnight;
 }
 
-/** "2:05 PM", or "Mon 2:05 PM" when not from today. */
+/** "2:05 PM", or "Mon 2:05 PM" when not from today (DE: "14:05", "Mo 14:05"). */
 function formatStamp(ms, now) {
   const d = new Date(ms);
-  const time = formatTime12(d.getHours(), d.getMinutes());
-  return localISODate(d) === localISODate(now) ? time : `${WEEKDAYS_EN[d.getDay()]} ${time}`;
+  const time = L.time(d.getHours(), d.getMinutes());
+  return localISODate(d) === localISODate(now) ? time : `${L.weekdays[d.getDay()]} ${time}`;
 }
 
 /**
  * Header on the right: timestamp when everything loaded; "MSFT MISSING" or
- * "3 TICKERS MISSING" when single fetches failed (data possibly from the
+ * "3 TICKERS MISSING" (DE: "MSFT FEHLT", "3 TICKER FEHLEN") when single fetches failed (data possibly from the
  * cache); "OFFLINE" only when nothing at all could be loaded fresh.
  * Tickers without a date (e.g. fresh IPOs) are not an error.
  */
@@ -629,12 +689,12 @@ function statusLabel(entries, nowMs, now) {
   if (failed.length === 0) return { warn: false, text: formatStamp(nowMs, now) };
   if (failed.length === entries.length) {
     const cached = failed.filter((e) => typeof e.fetchedAt === "number");
-    if (cached.length === 0) return { warn: true, text: "OFFLINE" };
+    if (cached.length === 0) return { warn: true, text: L.offline };
     const oldest = Math.min(...cached.map((e) => e.fetchedAt));
-    return { warn: true, text: `OFFLINE · AS OF ${formatStamp(oldest, now).toUpperCase()}` };
+    return { warn: true, text: `${L.offline} · ${L.asOf} ${formatStamp(oldest, now).toUpperCase()}` };
   }
-  if (failed.length <= 2) return { warn: true, text: `${failed.map((e) => e.symbol).join(", ")} MISSING` };
-  return { warn: true, text: `${failed.length} TICKERS MISSING` };
+  if (failed.length <= 2) return { warn: true, text: L.missing(failed.map((e) => e.symbol)) };
+  return { warn: true, text: L.manyMissing(failed.length) };
 }
 
 // ═══════════════════════════════════════════════════════════════════
@@ -813,13 +873,13 @@ function addFeaturedRow(widget, entry, o) {
 
 function buildList(widget, entries, state) {
   widget.setPadding(12, 16, 11, 16);
-  addHeader(widget, state, "NEXT EARNINGS");
+  addHeader(widget, state, L.title);
   widget.addSpacer(8);
 
   const o = { pitch: 1.9, countPitch: 2.2, caption: 9, gap: 3, leftWidth: 88, rightWidth: 84 };
   const featured = entries.slice(0, 3);
 
-  if (featured.length === 0) addText(widget, "NO TICKERS SET", mono(11), INK.dim);
+  if (featured.length === 0) addText(widget, L.noTickers, mono(11), INK.dim);
   featured.forEach((entry, i) => {
     if (i > 0) widget.addSpacer(7);
     addFeaturedRow(widget, entry, o);
@@ -845,7 +905,7 @@ async function main() {
     const entries = sortEntries(raw, localISODate(now), deviceTimeZone());
     buildList(widget, entries, statusLabel(entries, now.getTime(), now));
   } else {
-    addText(widget, "PLEASE CHOOSE MEDIUM SIZE", mono(10), INK.fg).lineLimit = 3;
+    addText(widget, L.chooseMedium, mono(10), INK.fg).lineLimit = 3;
   }
 
   if (config.runsInWidget) {
@@ -859,6 +919,8 @@ async function main() {
 // Export for tests (Node). Scriptable also has `module` – harmless.
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
+    LANGUAGE,
+    LOCALES,
     parseTickers,
     localISODate,
     daysBetween,
@@ -901,7 +963,7 @@ if (typeof Script !== "undefined" && typeof config !== "undefined") {
   main().catch((e) => {
     console.error(e);
     const w = new ListWidget();
-    w.addText("Error: " + e.message).font = Font.systemFont(11);
+    w.addText(`${L.error}: ${e.message}`).font = Font.systemFont(11);
     if (config.runsInWidget) Script.setWidget(w);
     Script.complete();
   });

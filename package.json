@@ -7,6 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test test/earnings.test.js test/render.test.js"
+    "build": "node build.js",
+    "test": "node --test test/earnings.test.js test/render.test.js test/german.test.js test/build.test.js"
   }
 }

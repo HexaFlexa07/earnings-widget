@@ -27,12 +27,27 @@ ALPHABET        TUE · ~4:00 PM              DAYS
 - **Readable in every mode:** the black background with white text stays black in light mode too. On a tinted or clear home screen the light text stays readable.
 - **Tapping** opens the stock's Yahoo Finance page.
 
+The examples in this README show the English version. There is also a German version with the same behavior.
+
+## English or German
+
+The repo contains two ready-to-copy scripts. Pick one; each is a single, self-contained file:
+
+| File | Language | Example row |
+|---|---|---|
+| [`EarningsWidget.js`](EarningsWidget.js) | English: US 12-hour times, month before day | `JAN 27` · `WED · 4:30 PM` · `TOMORROW` |
+| [`EarningsWidget-DE.js`](EarningsWidget-DE.js) | German: 24-hour times, day before month | `27 JAN` · `MI · 22:30 UHR` · `MORGEN` |
+
+Both work identically apart from the labels and the date and time format. The German version shows e.g. "NÄCHSTE QUARTALSZAHLEN" as the title, "GESCHÄTZT" for estimated dates, "CA. 22:00 UHR" for approximate times, "HEUTE"/"MORGEN" and "TAGE" in the countdown, and "MSFT FEHLT" or "OFFLINE · STAND MO 14:05" in the status line. Both show times in your iPhone's local time zone.
+
+You can install both side by side, e.g. as two scripts for two widgets. They share the stored data (the cache), so whichever runs second reuses what the first one loaded.
+
 ## Installation
 
 1. **Install Scriptable:** free in the App Store ("Scriptable" by Simon B. Støvring).
 2. **Add the script**, either way:
-   - **Copy and paste:** open Scriptable and tap **＋** in the top right. Tap the title at the top and name the script, e.g. **Earnings**. Copy the full contents of [`EarningsWidget.js`](EarningsWidget.js) (on GitHub: open the file, then "Copy raw file") and paste it into the empty script.
-   - **iCloud Drive:** save [`EarningsWidget.js`](EarningsWidget.js) (optionally renamed, e.g. `Earnings.js`) into the **Scriptable** folder in iCloud Drive (Files app → iCloud Drive → Scriptable). It then shows up in Scriptable's script list.
+   - **Copy and paste:** open Scriptable and tap **＋** in the top right. Tap the title at the top and name the script, e.g. **Earnings**. Copy the full contents of [`EarningsWidget.js`](EarningsWidget.js) for English or [`EarningsWidget-DE.js`](EarningsWidget-DE.js) for German (on GitHub: open the file, then "Copy raw file") and paste it into the empty script.
+   - **iCloud Drive:** save [`EarningsWidget.js`](EarningsWidget.js) or [`EarningsWidget-DE.js`](EarningsWidget-DE.js) (optionally renamed, e.g. `Earnings.js`) into the **Scriptable** folder in iCloud Drive (Files app → iCloud Drive → Scriptable). It then shows up in Scriptable's script list.
 3. **Enter your stocks:** the list is at the very top of the script:
    ```js
    const TICKERS = ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL"];
@@ -45,7 +60,7 @@ ALPHABET        TUE · ~4:00 PM              DAYS
    - **When Interacting:** doesn't matter. Tapping the widget opens the stock's Yahoo page anyway.
    - **Parameter:** optional, see below.
 
-To update to a newer version, replace the script's contents the same way. Stored data is kept.
+To update to a newer version, replace the script's contents the same way, using the same language file as before. Stored data is kept.
 
 ## Changing stocks
 
@@ -85,18 +100,28 @@ The widget only comes in the **medium size**: the next 3 dates with company, dat
 
 ## Development & tests
 
+**Edit only [`src/EarningsWidget.js`](src/EarningsWidget.js).** It is the single source of both scripts. All language-dependent texts and formats live in its `LOCALES` table (`en` and `de`); everything else (fetching, time zones, cache, layout) is shared. The two scripts in the repo root are generated from it and committed, so they can be copied straight into Scriptable:
+
+```sh
+npm run build   # writes EarningsWidget.js (LANGUAGE "en") and EarningsWidget-DE.js (LANGUAGE "de")
+```
+
+The build ([`build.js`](build.js)) only sets the `LANGUAGE` constant; it has no dependencies. Commit the regenerated scripts together with the source: a test fails if they are out of date.
+
 The logic (fetching and parsing, time zones, date math, sorting, cache, dot-matrix font) lives in plain functions. It can be tested with Node, without an iPhone and without network:
 
 ```sh
 git clone https://github.com/HexaFlexa07/scriptable-earnings-widget.git
 cd scriptable-earnings-widget
 npm test
-# or: node --test test/earnings.test.js test/render.test.js
+# or: node --test test/earnings.test.js test/render.test.js test/german.test.js test/build.test.js
 ```
 
 This needs Node.js 20 or newer, but no other packages.
 
-- `test/earnings.test.js`: unit tests for parsing the Yahoo and StockAnalysis data, the fallback, retry on rate limit, cache reuse, the status line, daylight saving time in several time zones (Berlin, New York, Los Angeles), the 12-hour times and US dates, the countdown, sorting, the offline cache, and the glyph table and dot layout of the dot-matrix font.
+- `test/earnings.test.js`: unit tests of the English script for parsing the Yahoo and StockAnalysis data, the fallback, retry on rate limit, cache reuse, the status line, daylight saving time in several time zones (Berlin, New York, Los Angeles), the 12-hour times and US dates, the countdown, sorting, the offline cache, and the glyph table and dot layout of the dot-matrix font.
 - `test/render.test.js`: runs the complete script against mocked Scriptable APIs (`test/scriptable-mock.js`). It catches typos and runtime errors, reads the drawn dots back as text and checks what ends up in the widget.
+- `test/german.test.js`: the German script's labels, 24-hour times, German dates and status line, a mocked run of the German script, and that both scripts share the cache.
+- `test/build.test.js`: the committed scripts match the build output of `src/EarningsWidget.js`, both language tables are complete, and the dot-matrix font has every character either language draws (including Ä, Ö, Ü).
 
 **Not testable without an iPhone:** what the widget actually looks like (spacing, sizes, dot density, tinted mode). That can only be checked on the device.
